@@ -53,7 +53,8 @@ public sealed class CrmInboundMailHandler(
     public async Task HandleAsync(InboundMailMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
-        var messageId = message.MessageId.Trim();
+        // Everything is cut to the width of its column once, here, so the lookup, the thread and the stored row agree on one value.
+        var messageId = Cut(message.MessageId);
         if (await store.MessageExistsAsync(messageId, cancellationToken).ConfigureAwait(false))
         {
             return;
@@ -82,15 +83,15 @@ public sealed class CrmInboundMailHandler(
         var references = new List<string>();
         if (message.InReplyTo is not null)
         {
-            references.Add(message.InReplyTo.Trim());
+            references.Add(Cut(message.InReplyTo));
         }
 
-        references.AddRange((message.References ?? []).Select(static r => r.Trim()));
+        references.AddRange((message.References ?? []).Select(static r => Cut(r)));
         var threadId = references.Count > 0 ? await store.FindThreadAsync(references, cancellationToken).ConfigureAwait(false) : null;
         if (threadId is null)
         {
             threadId = ids.NewId();
-            store.Add(new EmailThread { Id = threadId.Value, ThreadKey = messageId.Length > 255 ? messageId[..255] : messageId });
+            store.Add(new EmailThread { Id = threadId.Value, ThreadKey = messageId });
         }
 
         var id = ids.NewId();
@@ -126,7 +127,7 @@ public sealed class CrmInboundMailHandler(
         {
             Id = id,
             ThreadId = threadId.Value,
-            MessageId = messageId.Length > 255 ? messageId[..255] : messageId,
+            MessageId = messageId,
             Direction = MailDirections.Inbound,
             SentAt = message.ReceivedAt,
             Subject = subject,
@@ -148,12 +149,18 @@ public sealed class CrmInboundMailHandler(
     /// <summary>Adds the <c>email</c> activity of a message and its links.</summary>
     internal void AddActivity(Guid activityId, Guid messageId, string subject, DateTimeOffset at, Guid? owner, IEnumerable<(string Kind, Guid Id)> records, DateTimeOffset now)
     {
-        activities.Add(new Activity { Id = activityId, Kind = ActivityKinds.Email, Subject = subject.Length == 0 ? "(no subject)" : subject, SearchKey = subject.ToLowerInvariant(), OwnerId = owner, At = at, OccurredAt = at, EmailMessageId = messageId, CreatedAt = now, UpdatedAt = now });
+        var title = ActivityTitle(subject);
+        activities.Add(new Activity { Id = activityId, Kind = ActivityKinds.Email, Subject = title, SearchKey = title.ToLowerInvariant(), OwnerId = owner, At = at, OccurredAt = at, EmailMessageId = messageId, CreatedAt = now, UpdatedAt = now });
         foreach (var (kind, id) in records)
         {
             activities.Add(new ActivityLink { Id = ids.NewId(), ActivityId = activityId, RecordKind = kind, RecordId = id, RecordKey = RecordKinds.Key(kind, id, null, null, null) });
         }
     }
+
+    private static string Cut(string id) => id.Trim() is { Length: > 255 } t ? t[..255] : id.Trim();
+
+    /// <summary>The subject of the activity: at most the 255 characters of its column, and a word when the message has none.</summary>
+    internal static string ActivityTitle(string? subject) => string.IsNullOrEmpty(subject) ? "(no subject)" : subject.Length > 255 ? subject[..255] : subject;
 
     private sealed record AttachmentName(string Name, long Size);
 }
@@ -183,7 +190,7 @@ public sealed class MailReviewService(
         var wanted = await activityService.CheckLinksAsync(links, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
         var activityId = ids.NewId();
-        activities.Add(new Activity { Id = activityId, Kind = ActivityKinds.Email, Subject = string.IsNullOrEmpty(message.Subject) ? "(no subject)" : message.Subject, SearchKey = (message.Subject ?? string.Empty).ToLowerInvariant(), OwnerId = null, At = message.SentAt, OccurredAt = message.SentAt, EmailMessageId = message.Id, CreatedAt = now, UpdatedAt = now });
+        activities.Add(new Activity { Id = activityId, Kind = ActivityKinds.Email, Subject = CrmInboundMailHandler.ActivityTitle(message.Subject), SearchKey = CrmInboundMailHandler.ActivityTitle(message.Subject).ToLowerInvariant(), OwnerId = null, At = message.SentAt, OccurredAt = message.SentAt, EmailMessageId = message.Id, CreatedAt = now, UpdatedAt = now });
         activityService.AddLinks(activityId, wanted);
         message.ActivityId = activityId;
         message.ReviewState = "linked";
