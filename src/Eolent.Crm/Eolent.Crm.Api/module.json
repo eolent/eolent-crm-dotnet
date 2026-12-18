@@ -14,6 +14,10 @@
       "versionRange": ">=0.2.0-alpha.1 <0.3.0"
     },
     {
+      "name": "jobs",
+      "versionRange": ">=0.2.0-alpha.1 <0.3.0"
+    },
+    {
       "name": "mail",
       "versionRange": ">=0.2.0-alpha.1 <0.3.0",
       "optional": true
@@ -221,6 +225,15 @@
     {
       "name": "Crm.Erase",
       "displayName": "Erase personal data"
+    },
+    {
+      "name": "Crm.Reminders",
+      "displayName": "Reminders"
+    },
+    {
+      "name": "Crm.Reminders.Run",
+      "displayName": "Start the reminder run",
+      "parent": "Crm.Reminders"
     }
   ],
   "settings": [],
@@ -261,6 +274,17 @@
       "description": "A deal with a company and/or a person, in a stage of a pipeline.",
       "tenancy": "tenantScoped",
       "auditing": true
+    },
+    {
+      "name": "Activity",
+      "description": "A call, meeting, task, note or logged e-mail linked to records.",
+      "tenancy": "tenantScoped",
+      "auditing": true,
+      "sensitiveProperties": [
+        "subject",
+        "body",
+        "location"
+      ]
     }
   ],
   "events": [
@@ -299,9 +323,44 @@
       "direction": "publishes",
       "entity": "Opportunity",
       "description": "An opportunity moved to another stage."
+    },
+    {
+      "name": "crm.activity.created",
+      "direction": "publishes",
+      "entity": "Activity",
+      "description": "An activity was created."
+    },
+    {
+      "name": "crm.activity.updated",
+      "direction": "publishes",
+      "entity": "Activity",
+      "description": "An activity was changed, linked again, done or opened again."
+    },
+    {
+      "name": "crm.activity.deleted",
+      "direction": "publishes",
+      "entity": "Activity",
+      "description": "An activity was deleted."
     }
   ],
-  "jobs": [],
+  "jobs": [
+    {
+      "name": "Crm.Reminders.Run",
+      "displayName": "Remind the owners of due tasks",
+      "schedule": {
+        "cron": "*/15 * * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT10M",
+      "retry": {
+        "maxAttempts": 3,
+        "backoff": "PT1M"
+      },
+      "missedRuns": "runOnce",
+      "runPermission": "Crm.Reminders.Run"
+    }
+  ],
   "errors": [
     {
       "code": "Crm.Leads.Duplicate",
@@ -396,9 +455,92 @@
       "code": "Crm.Stages.InUse",
       "status": 409,
       "description": "Opportunities are in the stage, so its kind cannot change."
+    },
+    {
+      "code": "Crm.Activities.NotATask",
+      "status": 422,
+      "description": "Only a task can be marked done."
+    },
+    {
+      "code": "Crm.Activities.EmailLocked",
+      "status": 409,
+      "description": "A logged e-mail is not changed or deleted by hand."
+    },
+    {
+      "code": "Crm.Activities.DeleteForbidden",
+      "status": 403,
+      "description": "Deleting this activity needs the permission, or being the owner of a task or note."
+    },
+    {
+      "code": "Crm.Activities.RecordInvalid",
+      "status": 400,
+      "description": "A record the activity is linked to, or an attendee, does not exist."
     }
   ],
   "operations": [
+    {
+      "operationId": "crmActivitiesList",
+      "method": "GET",
+      "path": "/api/v1/crm/activities",
+      "description": "The activities by time, newest first; filter[kind], filter[owner], filter[state] (open or done, tasks only), filter[record] (a linked record: lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>); q searches the subject. My open tasks are filter[kind]=task, filter[state]=open and filter[owner]=<me> with includeTotal.",
+      "permission": "Crm.Activities.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Activity"
+    },
+    {
+      "operationId": "crmActivitiesCreate",
+      "method": "POST",
+      "path": "/api/v1/crm/activities",
+      "description": "Create a call, meeting, task or note linked to one to twenty records. A task needs dueAt; a meeting startsAt and a later endsAt and may have attendees; a call or note defaults occurredAt to now.",
+      "permission": "Crm.Activities.Create",
+      "tenancy": "tenantScoped",
+      "entity": "Activity"
+    },
+    {
+      "operationId": "crmActivitiesDelete",
+      "method": "DELETE",
+      "path": "/api/v1/crm/activities/{activityId}",
+      "description": "Delete an activity with its links and attendees. It needs Crm.Activities.Update, and then either Crm.Activities.Delete or being the owner of the task or note; a logged e-mail is never deleted this way.",
+      "permission": "Crm.Activities.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Activity"
+    },
+    {
+      "operationId": "crmActivitiesGet",
+      "method": "GET",
+      "path": "/api/v1/crm/activities/{activityId}",
+      "description": "One activity with its links and attendees.",
+      "permission": "Crm.Activities.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Activity"
+    },
+    {
+      "operationId": "crmActivitiesUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/crm/activities/{activityId}",
+      "description": "Change an activity (JSON Merge Patch); its kind never changes, the links change through the links operation, and a logged e-mail is not changed by hand.",
+      "permission": "Crm.Activities.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Activity"
+    },
+    {
+      "operationId": "crmActivitiesSetDone",
+      "method": "POST",
+      "path": "/api/v1/crm/activities/{activityId}/actions/set-done",
+      "description": "Mark a task done (done=true, with who and when) or open it again (done=false); only a task can be done.",
+      "permission": "Crm.Activities.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Activity"
+    },
+    {
+      "operationId": "crmActivitiesSetLinks",
+      "method": "PUT",
+      "path": "/api/v1/crm/activities/{activityId}/links",
+      "description": "Replace the records an activity is linked to (one to twenty).",
+      "permission": "Crm.Activities.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Activity"
+    },
     {
       "operationId": "crmLeadsList",
       "method": "GET",
@@ -573,7 +715,7 @@
       "operationId": "crmPipelinesCreate",
       "method": "POST",
       "path": "/api/v1/crm/pipelines",
-      "description": "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage.",
+      "description": "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage. The name sales belongs to the pipeline every tenant starts with, so a pipeline of that name is refused with 409 (also as the very first call).",
       "permission": "Crm.Pipelines.Manage",
       "tenancy": "tenantScoped",
       "entity": "Pipeline"
@@ -595,6 +737,15 @@
       "permission": "Crm.Pipelines.Manage",
       "tenancy": "tenantScoped",
       "entity": "Pipeline"
+    },
+    {
+      "operationId": "crmTimelineList",
+      "method": "GET",
+      "path": "/api/v1/crm/timeline",
+      "description": "The timeline of one record, newest first: its activities, and for a lead its status changes and for an opportunity its stage changes (logged e-mail, signals, lifecycle changes and conversions join the timeline with the steps that build them). filter[record] is required (lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>).",
+      "permission": "Crm.Activities.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Activity"
     }
   ],
   "localization": {

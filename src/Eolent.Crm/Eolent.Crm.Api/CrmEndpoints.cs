@@ -134,6 +134,7 @@ public static class CrmEndpoints
             .EmitsETag()
             .Produces<OptionResponse>(StatusCodes.Status200OK);
         OpportunityEndpoints.Map(endpoints);
+        ActivityEndpoints.Map(endpoints);
         return endpoints;
     }
 

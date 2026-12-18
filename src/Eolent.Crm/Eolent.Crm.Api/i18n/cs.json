@@ -28,5 +28,15 @@
   "Crm.Stages.NameTaken.Title": "Název fáze je obsazený",
   "Crm.Stages.NameTaken.Detail": "Fáze s názvem {name} už v pipeline existuje.",
   "Crm.Stages.InUse.Title": "Fáze se používá",
-  "Crm.Stages.InUse.Detail": "Ve fázi jsou obchody, proto nelze změnit její druh."
+  "Crm.Stages.InUse.Detail": "Ve fázi jsou obchody, proto nelze změnit její druh.",
+  "Crm.Activities.NotATask.Title": "Není to úkol",
+  "Crm.Activities.NotATask.Detail": "Jako hotový lze označit jen úkol.",
+  "Crm.Activities.EmailLocked.Title": "E-mail se uchovává",
+  "Crm.Activities.EmailLocked.Detail": "Zalogovaný e-mail se ručně nemění ani nemaže.",
+  "Crm.Activities.DeleteForbidden.Title": "Smazání není povoleno",
+  "Crm.Activities.DeleteForbidden.Detail": "Smazání vyžaduje oprávnění, nebo být vlastníkem úkolu či poznámky.",
+  "Crm.Activities.RecordInvalid.Title": "Záznam neexistuje",
+  "Crm.Activities.RecordInvalid.Detail": "Propojte aktivitu se záznamy, které existují.",
+  "Crm.Mail.TaskReminder.Subject": "Termín úkolu: {subject}",
+  "Crm.Mail.TaskReminder.Body": "Váš úkol „{subject}“ má termín {dueAt}."
 }

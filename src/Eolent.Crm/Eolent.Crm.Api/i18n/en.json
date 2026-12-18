@@ -28,5 +28,15 @@
   "Crm.Stages.NameTaken.Title": "The stage name is taken",
   "Crm.Stages.NameTaken.Detail": "A stage named {name} exists in the pipeline.",
   "Crm.Stages.InUse.Title": "The stage is in use",
-  "Crm.Stages.InUse.Detail": "Opportunities are in the stage, so its kind cannot change."
+  "Crm.Stages.InUse.Detail": "Opportunities are in the stage, so its kind cannot change.",
+  "Crm.Activities.NotATask.Title": "Not a task",
+  "Crm.Activities.NotATask.Detail": "Only a task can be marked done.",
+  "Crm.Activities.EmailLocked.Title": "The e-mail is kept",
+  "Crm.Activities.EmailLocked.Detail": "A logged e-mail is not changed or deleted by hand.",
+  "Crm.Activities.DeleteForbidden.Title": "Deleting is not allowed",
+  "Crm.Activities.DeleteForbidden.Detail": "Deleting needs the permission, or being the owner of a task or note.",
+  "Crm.Activities.RecordInvalid.Title": "The record does not exist",
+  "Crm.Activities.RecordInvalid.Detail": "Link the activity to records that exist.",
+  "Crm.Mail.TaskReminder.Subject": "Task due: {subject}",
+  "Crm.Mail.TaskReminder.Body": "Your task \"{subject}\" is due {dueAt}."
 }

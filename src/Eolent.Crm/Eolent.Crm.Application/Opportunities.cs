@@ -332,12 +332,26 @@ public sealed class OpportunityService(
     {
         ArgumentNullException.ThrowIfNull(opportunity);
         var wanted = await CheckContactsAsync(contacts ?? throw new EolentValidationException([ValidationItem.Required("contacts")]), cancellationToken).ConfigureAwait(false);
-        foreach (var existing in await store.GetContactsAsync(opportunity.Id, cancellationToken).ConfigureAwait(false))
+
+        // The same person with another role is an edit of the row, not a delete and an insert: the unique index on (opportunity, person) would see both in one save.
+        var existing = (await store.GetContactsAsync(opportunity.Id, cancellationToken).ConfigureAwait(false)).ToDictionary(static c => c.PersonId);
+        foreach (var contact in wanted)
         {
-            store.Remove(existing);
+            if (existing.Remove(contact.PersonId, out var row))
+            {
+                row.Role = CrmText.Clean(contact.Role);
+            }
+            else
+            {
+                AddContacts(opportunity.Id, [contact]);
+            }
         }
 
-        AddContacts(opportunity.Id, wanted);
+        foreach (var gone in existing.Values)
+        {
+            store.Remove(gone);
+        }
+
         Touch(opportunity, "set-contacts");
         await CommitAsync(cancellationToken).ConfigureAwait(false);
     }

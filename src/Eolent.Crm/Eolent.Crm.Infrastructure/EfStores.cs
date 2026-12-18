@@ -243,3 +243,154 @@ public sealed class EfOpportunityStore(EolentDbContext context) : IOpportunitySt
         return all;
     }
 }
+
+/// <summary>The activity store over the application's context.</summary>
+public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
+{
+    /// <inheritdoc />
+    public Task<Activity?> GetAsync(Guid id, CancellationToken cancellationToken) => context.Set<Activity>().SingleOrDefaultAsync(a => a.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<ActivityPage> ListAsync(ActivityFilter filter, int limit, ActivityPosition? after, CancellationToken cancellationToken)
+    {
+        var items = Filter(filter).AsNoTracking();
+        if (after is not null)
+        {
+            var (at, id) = (after.At, after.Id);
+            items = items.Where(a => a.At < at || (a.At == at && a.Id.CompareTo(id) < 0));
+        }
+
+        var page = await items.OrderByDescending(static a => a.At).ThenByDescending(static a => a.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new ActivityPage(page.Take(limit).ToList(), page.Count > limit);
+    }
+
+    /// <inheritdoc />
+    public Task<int> CountAsync(ActivityFilter filter, CancellationToken cancellationToken) => Filter(filter).CountAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ActivityLink>> GetLinksAsync(Guid activityId, CancellationToken cancellationToken)
+    {
+        await context.Set<ActivityLink>().Where(l => l.ActivityId == activityId).LoadAsync(cancellationToken).ConfigureAwait(false);
+        return [.. context.Set<ActivityLink>().Local.Where(l => l.ActivityId == activityId).OrderBy(static l => l.RecordKey, StringComparer.Ordinal)];
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ActivityAttendee>> GetAttendeesAsync(Guid activityId, CancellationToken cancellationToken)
+    {
+        await context.Set<ActivityAttendee>().Where(a => a.ActivityId == activityId).LoadAsync(cancellationToken).ConfigureAwait(false);
+        return [.. context.Set<ActivityAttendee>().Local.Where(a => a.ActivityId == activityId).OrderBy(static a => a.AttendeeKind, StringComparer.Ordinal).ThenBy(static a => a.AttendeeId)];
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Activity>> GetDueTasksAsync(DateTimeOffset now, int max, CancellationToken cancellationToken)
+        => await context.Set<Activity>().Where(a => a.Kind == ActivityKinds.Task && a.DoneAt == null && a.ReminderSentAt == null && a.DueAt <= now).OrderBy(static a => a.DueAt).ThenBy(static a => a.Id).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, CancellationToken cancellationToken)
+    {
+        var items = new List<TimelineItem>();
+        var activities = context.Set<ActivityLink>().AsNoTracking().Where(l => l.RecordKey == recordKey).Join(context.Set<Activity>().AsNoTracking(), static l => l.ActivityId, static a => a.Id, static (_, a) => a);
+        if (before is not null)
+        {
+            // Items of one time are ordered by source (activity, then status or stage change), then by id in the database's own order.
+            var (at, id) = (before.At, before.Id);
+            activities = before.Rank == 0 ? activities.Where(a => a.At < at || (a.At == at && a.Id.CompareTo(id) < 0)) : activities.Where(a => a.At < at);
+        }
+
+        foreach (var a in await activities.OrderByDescending(static a => a.At).ThenByDescending(static a => a.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            items.Add(new TimelineItem("activity", a.Id, a.At, a.Kind, a.Subject, null, null, null, a.CreatedBy));
+        }
+
+        var parts = recordKey.Split(':', 2);
+        if (parts.Length == 2 && Guid.TryParse(parts[1], out var recordId))
+        {
+            if (parts[0] == RecordKinds.Lead)
+            {
+                var changes = context.Set<LeadStatusChange>().AsNoTracking().Where(c => c.LeadId == recordId);
+                if (before is not null)
+                {
+                    var (at, id, rank) = (before.At, before.Id, before.Rank);
+                    changes = rank == 0 ? changes.Where(c => c.At <= at) : changes.Where(c => c.At < at || (c.At == at && c.Id.CompareTo(id) < 0));
+                }
+
+                foreach (var c in await changes.OrderByDescending(static c => c.At).ThenByDescending(static c => c.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    items.Add(new TimelineItem("leadStatus", c.Id, c.At, null, null, c.FromStatus, c.ToStatus, c.Reason, c.By));
+                }
+            }
+            else if (parts[0] == RecordKinds.Opportunity)
+            {
+                var changes = context.Set<OpportunityStageChange>().AsNoTracking().Where(c => c.OpportunityId == recordId);
+                if (before is not null)
+                {
+                    var (at, id, rank) = (before.At, before.Id, before.Rank);
+                    changes = rank == 0 ? changes.Where(c => c.ChangedAt <= at) : changes.Where(c => c.ChangedAt < at || (c.ChangedAt == at && c.Id.CompareTo(id) < 0));
+                }
+
+                foreach (var c in await changes.OrderByDescending(static c => c.ChangedAt).ThenByDescending(static c => c.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    items.Add(new TimelineItem("opportunityStage", c.Id, c.ChangedAt, null, null, c.FromStageId?.ToString(), c.ToStageId.ToString(), c.LostReason, c.ChangedBy));
+                }
+            }
+        }
+
+        // The sources are merged here: each gave its newest items, so the newest of all are among them.
+        // The sort is stable, so within one source and one time the database's order stays.
+        return [.. items.OrderByDescending(static i => i.At).ThenBy(static i => i.Rank).Take(limit)];
+    }
+
+    /// <inheritdoc />
+    public void Add(Activity activity) => context.Set<Activity>().Add(activity);
+
+    /// <inheritdoc />
+    public void Add(ActivityLink link) => context.Set<ActivityLink>().Add(link);
+
+    /// <inheritdoc />
+    public void Add(ActivityAttendee attendee) => context.Set<ActivityAttendee>().Add(attendee);
+
+    /// <inheritdoc />
+    public void Remove(Activity activity) => context.Set<Activity>().Remove(activity);
+
+    /// <inheritdoc />
+    public void Remove(ActivityLink link) => context.Set<ActivityLink>().Remove(link);
+
+    /// <inheritdoc />
+    public void Remove(ActivityAttendee attendee) => context.Set<ActivityAttendee>().Remove(attendee);
+
+    private IQueryable<Activity> Filter(ActivityFilter filter)
+    {
+        var items = context.Set<Activity>().AsQueryable();
+        if (filter.Kind is { } kind)
+        {
+            items = items.Where(a => a.Kind == kind);
+        }
+
+        if (filter.OwnerId is { } owner)
+        {
+            items = items.Where(a => a.OwnerId == owner);
+        }
+
+        if (filter.State == "open")
+        {
+            items = items.Where(static a => a.Kind == ActivityKinds.Task && a.DoneAt == null);
+        }
+        else if (filter.State == "done")
+        {
+            items = items.Where(static a => a.Kind == ActivityKinds.Task && a.DoneAt != null);
+        }
+
+        if (filter.RecordKey is { } key)
+        {
+            items = items.Where(a => context.Set<ActivityLink>().Any(l => l.ActivityId == a.Id && l.RecordKey == key));
+        }
+
+        if (filter.Text is { } text)
+        {
+            var lower = text.ToLowerInvariant();
+            items = items.Where(a => a.SearchKey.Contains(lower));
+        }
+
+        return items;
+    }
+}
