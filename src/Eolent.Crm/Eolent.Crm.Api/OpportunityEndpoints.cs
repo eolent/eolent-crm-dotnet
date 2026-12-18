@@ -98,7 +98,7 @@ internal static class OpportunityEndpoints
             .Produces<PipelineListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/pipelines", (Func<HttpContext, PipelineService, Task<IResult>>)CreatePipelineAsync)
             .RequirePermission("Crm.Pipelines.Manage")
-            .EolentOperation(Module, "crmPipelinesCreate", Tenancy.TenantScoped, "Pipeline", "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage.")
+            .EolentOperation(Module, "crmPipelinesCreate", Tenancy.TenantScoped, "Pipeline", "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage. The name sales belongs to the pipeline every tenant starts with, so a pipeline of that name is refused with 409 (also as the very first call).")
             .Idempotent()
             .Accepts<NewPipeline>("application/json")
             .ProducesProblem(StatusCodes.Status409Conflict)

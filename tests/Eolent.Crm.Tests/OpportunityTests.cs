@@ -208,13 +208,22 @@ public sealed class OpportunityTests
     {
         await using var host = new CrmHost();
         var ann = host.Client(CrmHost.Ann);
+        var stagesOf = new object[] { new { name = "a", kind = "open" }, new { name = "b", kind = "won" }, new { name = "c", kind = "lost" } };
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(ann, "/api/v1/crm/pipelines", new { name = "Sales", stages = stagesOf })).Response.StatusCode);
         await PostAsync(ann, "/api/v1/crm/pipelines", new { name = "Partners", stages = new object[] { new { name = "a", kind = "open" }, new { name = "b", kind = "won" }, new { name = "c", kind = "lost" }, new { name = "d", kind = "lost" } } });
         var list = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/pipelines"))).GetProperty("items");
         Assert.Contains(list.EnumerateArray(), static p => p.GetProperty("name").GetString() == "sales");
         var partners = list.EnumerateArray().Single(static p => p.GetProperty("name").GetString() == "Partners");
         var d = partners.GetProperty("stages").EnumerateArray().Single(static s => s.GetProperty("name").GetString() == "d");
-        var (_, opened) = await SendAsync(ann, HttpMethod.Patch, "/api/v1/crm/pipeline-stages/" + d.GetProperty("id").GetGuid(), d, new { kind = "open" });
-        Assert.Equal("open", opened.GetProperty("kind").GetString());
-        Assert.Equal(50, opened.GetProperty("probability").GetInt32());
+        var (bad, _) = await SendAsync(ann, HttpMethod.Patch, "/api/v1/crm/pipeline-stages/" + d.GetProperty("id").GetGuid(), d, new { kind = "open", probability = 150 });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+
+        // A bad probability changes nothing; without one a stage that opens gets 50, with one it is saved.
+        var (_, sent) = await SendAsync(ann, HttpMethod.Patch, "/api/v1/crm/pipeline-stages/" + d.GetProperty("id").GetGuid(), d, new { kind = "open", probability = 35 });
+        Assert.Equal("open", sent.GetProperty("kind").GetString());
+        Assert.Equal(35, sent.GetProperty("probability").GetInt32());
+        var e = d;
+        var again = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/pipelines"))).GetProperty("items").EnumerateArray().Single(static p => p.GetProperty("name").GetString() == "Partners").GetProperty("stages").EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == e.GetProperty("id").GetGuid());
+        Assert.Equal(35, again.GetProperty("probability").GetInt32());
     }
 }

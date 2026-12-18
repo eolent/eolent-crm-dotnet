@@ -7286,7 +7286,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage.",
+        "summary": "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage. The name sales belongs to the pipeline every tenant starts with, so a pipeline of that name is refused with 409 (also as the very first call).",
         "x-eolent-permission": "Crm.Pipelines.Manage",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -7365,7 +7365,7 @@
         },
         "responses": {
           "201": {
-            "description": "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage.",
+            "description": "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage. The name sales belongs to the pipeline every tenant starts with, so a pipeline of that name is refused with 409 (also as the very first call).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7490,7 +7490,7 @@
             }
           },
           "409": {
-            "description": "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage.",
+            "description": "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage. The name sales belongs to the pipeline every tenant starts with, so a pipeline of that name is refused with 409 (also as the very first call).",
             "content": {
               "application/problem+json": {
                 "schema": {

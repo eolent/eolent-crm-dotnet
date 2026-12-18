@@ -715,7 +715,7 @@
       "operationId": "crmPipelinesCreate",
       "method": "POST",
       "path": "/api/v1/crm/pipelines",
-      "description": "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage.",
+      "description": "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage. The name sales belongs to the pipeline every tenant starts with, so a pipeline of that name is refused with 409 (also as the very first call).",
       "permission": "Crm.Pipelines.Manage",
       "tenancy": "tenantScoped",
       "entity": "Pipeline"

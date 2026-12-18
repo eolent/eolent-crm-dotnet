@@ -114,7 +114,7 @@ public sealed class PipelineService(IPipelineStore store, IUnitOfWork unit, IAud
             var name = CheckName(request.Name);
             var stages = CheckStages(request.Stages);
 
-            // The first use of the module installs sales whatever the first call is (PRD O1), so a first POST does not leave a tenant without it.
+            // The first use of the module installs sales whatever the first call is (PRD O1), so a first POST does not leave a tenant without it. The name sales therefore belongs to the installed pipeline: creating another one with it is the documented 409.
             await EnsureAsync(token).ConfigureAwait(false);
             if ((await store.GetPipelinesAsync(token).ConfigureAwait(false)).Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
             {
@@ -194,6 +194,18 @@ public sealed class PipelineService(IPipelineStore store, IUnitOfWork unit, IAud
     public async Task UpdateStageAsync(PipelineStage stage, string? name, int? probability, string? kind, int? sortOrder, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(stage);
+
+        // Everything a client sent is checked before anything is changed.
+        if (probability is < 0 or > 100)
+        {
+            throw new EolentValidationException([ValidationItem.Invalid("probability")]);
+        }
+
+        if (kind is not null && !StageKinds.All.Contains(kind))
+        {
+            throw new EolentValidationException([ValidationItem.Invalid("kind")]);
+        }
+
         var siblings = await store.GetStagesAsync(stage.PipelineId, cancellationToken).ConfigureAwait(false);
         if (name is not null)
         {
