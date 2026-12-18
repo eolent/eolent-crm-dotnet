@@ -91,18 +91,18 @@ internal static class EmailEndpoints
     {
         endpoints.MapGet("/api/v1/crm/mail/review", (Func<HttpContext, MailReviewService, ListCursorCodec, Task<IResult>>)ReviewListAsync)
             .RequirePermission("Crm.Email.Read")
-            .EolentOperation(Module, "crmMailReviewList", Tenancy.TenantScoped, "EmailMessage", "The inbound messages that matched no lead or person and wait for review, newest first. Unreviewed messages are erased after Crm.Mail.UnmatchedRetentionDays days (default 30).")
+            .EolentOperation(Module, "crmMailReviewList", Tenancy.TenantScoped, "EmailMessage", "The inbound messages that matched no lead or person and wait for review, newest first (only the default sort is supported). Matching a person by address is best-effort: it uses the Parties text search, so a person may be missed until Parties offers an exact lookup by address, and such a message waits here. Unreviewed messages are erased after Crm.Mail.UnmatchedRetentionDays days (default 30).")
             .EolentList(ReviewSpec)
             .Produces<ReviewListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/mail/review/{messageId}/actions/link", (Func<string, HttpContext, MailReviewService, Task<IResult>>)ReviewLinkAsync)
             .RequirePermission("Crm.Activities.Create")
-            .EolentOperation(Module, "crmMailReviewLink", Tenancy.TenantScoped, "EmailMessage", "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create.")
+            .EolentOperation(Module, "crmMailReviewLink", Tenancy.TenantScoped, "EmailMessage", "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create. Answers 409 Crm.Email.NotPending for a message that is not waiting (already linked, matched or ignored) and 404 for one that was erased.")
             .Accepts<ReviewLinkBody>("application/json")
             .ProducesProblem(StatusCodes.Status409Conflict)
             .Produces(StatusCodes.Status204NoContent);
         endpoints.MapPost("/api/v1/crm/mail/review/{messageId}/actions/ignore", (Func<string, HttpContext, MailReviewService, Task<IResult>>)ReviewIgnoreAsync)
             .RequirePermission("Crm.Activities.Update")
-            .EolentOperation(Module, "crmMailReviewIgnore", Tenancy.TenantScoped, "EmailMessage", "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update.")
+            .EolentOperation(Module, "crmMailReviewIgnore", Tenancy.TenantScoped, "EmailMessage", "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update. Answers 409 Crm.Email.NotPending for a message that is not waiting and 404 for one that was erased.")
             .ProducesProblem(StatusCodes.Status409Conflict)
             .Produces(StatusCodes.Status204NoContent);
         endpoints.MapGet("/api/v1/crm/mail/threads/{threadId}", (Func<string, HttpContext, EmailService, Task<IResult>>)ThreadAsync)
@@ -116,6 +116,11 @@ internal static class EmailEndpoints
     private static async Task<IResult> ReviewListAsync(HttpContext context, MailReviewService service, ListCursorCodec codec)
     {
         var request = ListQueryParser.Parse(context.Request, ReviewSpec);
+        if (request.Sort.Count > 1 || request.Sort[0].Property != "sentAt" || !request.Sort[0].Descending)
+        {
+            throw new EolentValidationException([ValidationItem.InvalidParameter("sort")]);
+        }
+
         ActivityPosition? after = null;
         if (request.Cursor is not null)
         {

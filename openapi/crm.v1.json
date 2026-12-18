@@ -4703,7 +4703,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "The inbound messages that matched no lead or person and wait for review, newest first. Unreviewed messages are erased after Crm.Mail.UnmatchedRetentionDays days (default 30).",
+        "summary": "The inbound messages that matched no lead or person and wait for review, newest first (only the default sort is supported). Matching a person by address is best-effort: it uses the Parties text search, so a person may be missed until Parties offers an exact lookup by address, and such a message waits here. Unreviewed messages are erased after Crm.Mail.UnmatchedRetentionDays days (default 30).",
         "x-eolent-permission": "Crm.Email.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -4752,7 +4752,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The inbound messages that matched no lead or person and wait for review, newest first. Unreviewed messages are erased after Crm.Mail.UnmatchedRetentionDays days (default 30).",
+            "description": "The inbound messages that matched no lead or person and wait for review, newest first (only the default sort is supported). Matching a person by address is best-effort: it uses the Parties text search, so a person may be missed until Parties offers an exact lookup by address, and such a message waits here. Unreviewed messages are erased after Crm.Mail.UnmatchedRetentionDays days (default 30).",
             "content": {
               "application/json": {
                 "schema": {
@@ -4855,7 +4855,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update.",
+        "summary": "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update. Answers 409 Crm.Email.NotPending for a message that is not waiting and 404 for one that was erased.",
         "x-eolent-permission": "Crm.Activities.Update",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -4875,7 +4875,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update."
+            "description": "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update. Answers 409 Crm.Email.NotPending for a message that is not waiting and 404 for one that was erased."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -4918,7 +4918,7 @@
             }
           },
           "409": {
-            "description": "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update.",
+            "description": "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update. Answers 409 Crm.Email.NotPending for a message that is not waiting and 404 for one that was erased.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4936,7 +4936,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create.",
+        "summary": "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create. Answers 409 Crm.Email.NotPending for a message that is not waiting (already linked, matched or ignored) and 404 for one that was erased.",
         "x-eolent-permission": "Crm.Activities.Create",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -5020,7 +5020,7 @@
         },
         "responses": {
           "204": {
-            "description": "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create."
+            "description": "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create. Answers 409 Crm.Email.NotPending for a message that is not waiting (already linked, matched or ignored) and 404 for one that was erased."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -5063,7 +5063,7 @@
             }
           },
           "409": {
-            "description": "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create.",
+            "description": "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create. Answers 409 Crm.Email.NotPending for a message that is not waiting (already linked, matched or ignored) and 404 for one that was erased.",
             "content": {
               "application/problem+json": {
                 "schema": {

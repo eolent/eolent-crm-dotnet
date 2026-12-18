@@ -108,6 +108,34 @@ public sealed class InboundMailTests
 
     [Fact]
     [Trait("requirement", "E3")]
+    public async Task Person_matching_is_best_effort_an_exact_address_beyond_the_first_five_text_hits_is_missed()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        foreach (var (last, prefix) in new[] { ("Aaa", "a"), ("Bbb", "b"), ("Ccc", "c"), ("Ddd", "d"), ("Eee", "e"), ("Fff", "f") })
+        {
+            await host.CreatePersonAsync("Decoy", last, prefix + "eve@example.test");
+        }
+
+        await host.CreatePersonAsync("Eve", "Zed", "eve@example.test");
+        await host.ReceiveAsync(Mail("<m1@x>", "eve@example.test"));
+        // Documented limit: the Parties text search returns the first five by name, so the exact person is not found
+        // and the message waits for review until Parties offers a batched exact lookup by address.
+        Assert.Equal(1, (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/mail/review"))).GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
+    [Trait("requirement", "E3")]
+    public async Task The_review_list_refuses_a_sort_other_than_the_default()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        Assert.Equal(HttpStatusCode.OK, (await ann.GetAsync("/api/v1/crm/mail/review?sort=-sentAt")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync("/api/v1/crm/mail/review?sort=sentAt")).StatusCode);
+    }
+
+    [Fact]
+    [Trait("requirement", "E3")]
     public async Task A_message_matched_only_to_a_person_has_no_owner_and_neither_has_a_linked_one()
     {
         await using var host = new CrmHost();
