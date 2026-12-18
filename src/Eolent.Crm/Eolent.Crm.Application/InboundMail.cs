@@ -47,6 +47,7 @@ public sealed class CrmInboundMailHandler(
     TimeProvider time) : IInboundMailHandler
 {
     private const string Module = "crm";
+    private const int MaxAddresses = 20;
 
     /// <inheritdoc />
     public async Task HandleAsync(InboundMailMessage message, CancellationToken cancellationToken)
@@ -58,9 +59,11 @@ public sealed class CrmInboundMailHandler(
             return;
         }
 
+        // At most MaxAddresses addresses are matched and kept: a message to a mailing list is logged on the first ones, not by a query per address.
         var addresses = new List<(string Role, InboundMailAddress Who)> { ("from", message.From) };
         addresses.AddRange(message.To.Select(static a => ("to", a)));
         addresses.AddRange((message.Cc ?? []).Select(static a => ("cc", a)));
+        addresses = [.. addresses.Take(MaxAddresses)];
         var keys = addresses.Select(static a => a.Who.Address.Trim().ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToList();
         var leadMatches = (await store.FindLeadsByEmailKeysAsync(keys, cancellationToken).ConfigureAwait(false)).ToLookup(static l => l.Key, StringComparer.Ordinal);
         var personByKey = new Dictionary<string, Guid>(StringComparer.Ordinal);
@@ -96,18 +99,17 @@ public sealed class CrmInboundMailHandler(
         foreach (var (role, who) in addresses)
         {
             var key = who.Address.Trim().ToLowerInvariant();
-            Guid? leadId = null;
             Guid? personId = personByKey.TryGetValue(key, out var p) ? p : null;
-            var lead = leadMatches[key].FirstOrDefault();
-            if (lead.Id != Guid.Empty)
-            {
-                leadId = lead.Id;
-                owner ??= lead.OwnerId;
-            }
 
-            if (leadId is { } l && !matchedRecords.Contains((RecordKinds.Lead, l)))
+            // Every lead with the address gets the message (one may be closed, another open); the first match names the owner.
+            var leadsHere = leadMatches[key].ToList();
+            foreach (var lead in leadsHere)
             {
-                matchedRecords.Add((RecordKinds.Lead, l));
+                owner ??= lead.OwnerId;
+                if (!matchedRecords.Contains((RecordKinds.Lead, lead.Id)))
+                {
+                    matchedRecords.Add((RecordKinds.Lead, lead.Id));
+                }
             }
 
             if (personId is { } pid && !matchedRecords.Contains((RecordKinds.Person, pid)))
@@ -115,7 +117,7 @@ public sealed class CrmInboundMailHandler(
                 matchedRecords.Add((RecordKinds.Person, pid));
             }
 
-            store.Add(new EmailParticipant { Id = ids.NewId(), MessageId = id, Role = role, Address = who.Address.Trim(), AddressKey = key, LeadId = leadId, PersonId = personId });
+            store.Add(new EmailParticipant { Id = ids.NewId(), MessageId = id, Role = role, Address = who.Address.Trim(), AddressKey = key, LeadId = leadsHere.Count > 0 ? leadsHere[0].Id : null, PersonId = personId });
         }
 
         Guid? activityId = matchedRecords.Count > 0 ? ids.NewId() : null;
@@ -146,7 +148,7 @@ public sealed class CrmInboundMailHandler(
     /// <summary>Adds the <c>email</c> activity of a message and its links.</summary>
     internal void AddActivity(Guid activityId, Guid messageId, string subject, DateTimeOffset at, Guid? owner, IEnumerable<(string Kind, Guid Id)> records, DateTimeOffset now)
     {
-        activities.Add(new Activity { Id = activityId, Kind = ActivityKinds.Email, Subject = subject.Length == 0 ? "(no subject)" : subject, SearchKey = subject.ToLowerInvariant(), OwnerId = owner ?? Guid.Empty, At = at, OccurredAt = at, EmailMessageId = messageId, CreatedAt = now, UpdatedAt = now });
+        activities.Add(new Activity { Id = activityId, Kind = ActivityKinds.Email, Subject = subject.Length == 0 ? "(no subject)" : subject, SearchKey = subject.ToLowerInvariant(), OwnerId = owner, At = at, OccurredAt = at, EmailMessageId = messageId, CreatedAt = now, UpdatedAt = now });
         foreach (var (kind, id) in records)
         {
             activities.Add(new ActivityLink { Id = ids.NewId(), ActivityId = activityId, RecordKind = kind, RecordId = id, RecordKey = RecordKinds.Key(kind, id, null, null, null) });
@@ -181,7 +183,7 @@ public sealed class MailReviewService(
         var wanted = await activityService.CheckLinksAsync(links, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
         var activityId = ids.NewId();
-        activities.Add(new Activity { Id = activityId, Kind = ActivityKinds.Email, Subject = string.IsNullOrEmpty(message.Subject) ? "(no subject)" : message.Subject, SearchKey = (message.Subject ?? string.Empty).ToLowerInvariant(), OwnerId = Guid.Empty, At = message.SentAt, OccurredAt = message.SentAt, EmailMessageId = message.Id, CreatedAt = now, UpdatedAt = now });
+        activities.Add(new Activity { Id = activityId, Kind = ActivityKinds.Email, Subject = string.IsNullOrEmpty(message.Subject) ? "(no subject)" : message.Subject, SearchKey = (message.Subject ?? string.Empty).ToLowerInvariant(), OwnerId = null, At = message.SentAt, OccurredAt = message.SentAt, EmailMessageId = message.Id, CreatedAt = now, UpdatedAt = now });
         activityService.AddLinks(activityId, wanted);
         message.ActivityId = activityId;
         message.ReviewState = "linked";
@@ -212,6 +214,15 @@ public sealed class MailReviewService(
             }
 
             store.Remove(message);
+        }
+
+        // The thread is keyed by the raw Message-ID of its first message: when no message of it is left, the thread goes too, so the header does not outlive the erasure.
+        foreach (var group in expired.GroupBy(static m => m.ThreadId))
+        {
+            if (await store.CountThreadMessagesAsync(group.Key, cancellationToken).ConfigureAwait(false) == group.Count() && await store.GetTrackedThreadAsync(group.Key, cancellationToken).ConfigureAwait(false) is { } thread)
+            {
+                store.Remove(thread);
+            }
         }
 
         if (expired.Count > 0)

@@ -476,6 +476,18 @@ public sealed class EfEmailStore(EolentDbContext context) : IEmailStore
         => await context.Set<EmailParticipant>().Where(p => p.MessageId == messageId).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public Task<int> CountThreadMessagesAsync(Guid threadId, CancellationToken cancellationToken) => context.Set<EmailMessage>().CountAsync(m => m.ThreadId == threadId, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<EmailThread?> GetTrackedThreadAsync(Guid threadId, CancellationToken cancellationToken) => context.Set<EmailThread>().SingleOrDefaultAsync(t => t.Id == threadId, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<bool> ThreadKeyExistsAsync(string threadKey, CancellationToken cancellationToken) => context.Set<EmailThread>().AnyAsync(t => t.ThreadKey == threadKey, cancellationToken);
+
+    /// <inheritdoc />
+    public void Remove(EmailThread thread) => context.Set<EmailThread>().Remove(thread);
+
+    /// <inheritdoc />
     public void Remove(EmailMessage message) => context.Set<EmailMessage>().Remove(message);
 
     /// <inheritdoc />

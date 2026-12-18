@@ -95,14 +95,14 @@ internal static class EmailEndpoints
             .EolentList(ReviewSpec)
             .Produces<ReviewListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/mail/review/{messageId}/actions/link", (Func<string, HttpContext, MailReviewService, Task<IResult>>)ReviewLinkAsync)
-            .RequirePermission("Crm.Email.Read")
-            .EolentOperation(Module, "crmMailReviewLink", Tenancy.TenantScoped, "EmailMessage", "Link a waiting message to one to twenty records; it becomes an email activity on each.")
+            .RequirePermission("Crm.Activities.Create")
+            .EolentOperation(Module, "crmMailReviewLink", Tenancy.TenantScoped, "EmailMessage", "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create.")
             .Accepts<ReviewLinkBody>("application/json")
             .ProducesProblem(StatusCodes.Status409Conflict)
             .Produces(StatusCodes.Status204NoContent);
         endpoints.MapPost("/api/v1/crm/mail/review/{messageId}/actions/ignore", (Func<string, HttpContext, MailReviewService, Task<IResult>>)ReviewIgnoreAsync)
-            .RequirePermission("Crm.Email.Read")
-            .EolentOperation(Module, "crmMailReviewIgnore", Tenancy.TenantScoped, "EmailMessage", "Ignore a waiting message; it is erased with the others after the retention.")
+            .RequirePermission("Crm.Activities.Update")
+            .EolentOperation(Module, "crmMailReviewIgnore", Tenancy.TenantScoped, "EmailMessage", "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update.")
             .ProducesProblem(StatusCodes.Status409Conflict)
             .Produces(StatusCodes.Status204NoContent);
         endpoints.MapGet("/api/v1/crm/mail/threads/{threadId}", (Func<string, HttpContext, EmailService, Task<IResult>>)ThreadAsync)

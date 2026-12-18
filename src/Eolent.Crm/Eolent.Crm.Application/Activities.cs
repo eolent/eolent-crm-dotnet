@@ -624,7 +624,12 @@ public sealed class ActivityReminders(IMailSender mail, IPrincipalDirectory dire
 
         var queued = false;
         var html = "<p>" + WebUtility.HtmlEncode(body).Replace("\n", "<br>", StringComparison.Ordinal) + "</p>";
-        foreach (var contact in await directory.GetContactsAsync([task.OwnerId], cancellationToken).ConfigureAwait(false))
+        if (task.OwnerId is not { } ownerId)
+        {
+            return false;
+        }
+
+        foreach (var contact in await directory.GetContactsAsync([ownerId], cancellationToken).ConfigureAwait(false))
         {
             if (!string.IsNullOrEmpty(contact.Email))
             {

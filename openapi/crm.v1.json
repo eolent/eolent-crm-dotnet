@@ -100,7 +100,10 @@
                             ]
                           },
                           "ownerId": {
-                            "type": "string",
+                            "type": [
+                              "string",
+                              "null"
+                            ],
                             "format": "uuid"
                           },
                           "at": {
@@ -523,7 +526,10 @@
                       ]
                     },
                     "ownerId": {
-                      "type": "string",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "format": "uuid"
                     },
                     "at": {
@@ -861,7 +867,10 @@
                       ]
                     },
                     "ownerId": {
-                      "type": "string",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "format": "uuid"
                     },
                     "at": {
@@ -1252,7 +1261,10 @@
                       ]
                     },
                     "ownerId": {
-                      "type": "string",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "format": "uuid"
                     },
                     "at": {
@@ -1571,7 +1583,10 @@
                       ]
                     },
                     "ownerId": {
-                      "type": "string",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "format": "uuid"
                     },
                     "at": {
@@ -1933,7 +1948,10 @@
                       ]
                     },
                     "ownerId": {
-                      "type": "string",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "format": "uuid"
                     },
                     "at": {
@@ -4837,8 +4855,8 @@
         "tags": [
           "crm"
         ],
-        "summary": "Ignore a waiting message; it is erased with the others after the retention.",
-        "x-eolent-permission": "Crm.Email.Read",
+        "summary": "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update.",
+        "x-eolent-permission": "Crm.Activities.Update",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
           {
@@ -4857,7 +4875,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Ignore a waiting message; it is erased with the others after the retention."
+            "description": "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -4900,7 +4918,7 @@
             }
           },
           "409": {
-            "description": "Ignore a waiting message; it is erased with the others after the retention.",
+            "description": "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4918,8 +4936,8 @@
         "tags": [
           "crm"
         ],
-        "summary": "Link a waiting message to one to twenty records; it becomes an email activity on each.",
-        "x-eolent-permission": "Crm.Email.Read",
+        "summary": "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create.",
+        "x-eolent-permission": "Crm.Activities.Create",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
           {
@@ -5002,7 +5020,7 @@
         },
         "responses": {
           "204": {
-            "description": "Link a waiting message to one to twenty records; it becomes an email activity on each."
+            "description": "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -5045,7 +5063,7 @@
             }
           },
           "409": {
-            "description": "Link a waiting message to one to twenty records; it becomes an email activity on each.",
+            "description": "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create.",
             "content": {
               "application/problem+json": {
                 "schema": {

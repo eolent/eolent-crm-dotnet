@@ -74,8 +74,8 @@ public sealed class Activity : ITenantScoped, IVersioned
     /// <summary>The body, up to 10,000 characters.</summary>
     public string? Body { get; set; }
 
-    /// <summary>The active user who owns the activity.</summary>
-    public Guid OwnerId { get; set; }
+    /// <summary>The active user who owns the activity; null for a logged inbound e-mail that no lead names an owner for.</summary>
+    public Guid? OwnerId { get; set; }
 
     /// <summary>The time the timeline and the lists sort by: when a call or note happened, when a meeting starts, when a task is due.</summary>
     public DateTimeOffset At { get; set; }

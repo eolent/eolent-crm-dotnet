@@ -773,8 +773,8 @@
       "operationId": "crmMailReviewIgnore",
       "method": "POST",
       "path": "/api/v1/crm/mail/review/{messageId}/actions/ignore",
-      "description": "Ignore a waiting message; it is erased with the others after the retention.",
-      "permission": "Crm.Email.Read",
+      "description": "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update.",
+      "permission": "Crm.Activities.Update",
       "tenancy": "tenantScoped",
       "entity": "EmailMessage"
     },
@@ -782,8 +782,8 @@
       "operationId": "crmMailReviewLink",
       "method": "POST",
       "path": "/api/v1/crm/mail/review/{messageId}/actions/link",
-      "description": "Link a waiting message to one to twenty records; it becomes an email activity on each.",
-      "permission": "Crm.Email.Read",
+      "description": "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create.",
+      "permission": "Crm.Activities.Create",
       "tenancy": "tenantScoped",
       "entity": "EmailMessage"
     },

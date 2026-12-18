@@ -83,4 +83,97 @@ public sealed class InboundMailTests
         Assert.Equal(1, (await CrmHost.ReadAsync(await host.Client(CrmHost.Ann).GetAsync("/api/v1/crm/mail/review"))).GetProperty("items").GetArrayLength());
         Assert.Equal(0, await host.PurgeUnmatchedAsync());
     }
+
+    [Fact]
+    [Trait("requirement", "E3")]
+    public async Task Every_lead_with_the_address_gets_the_message_open_or_closed()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var closed = await PostAsync(ann, "/api/v1/crm/leads", new { name = "Old", email = "shared@example.test" });
+        using (var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/crm/leads/" + closed.Body.GetProperty("id").GetGuid() + "/actions/set-status") { Content = CrmHost.Json(new { status = "disqualified", reason = "not-a-fit" }) })
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", "\"" + closed.Body.GetProperty("version").GetString() + "\"");
+            Assert.Equal(HttpStatusCode.OK, (await ann.SendAsync(request)).StatusCode);
+        }
+
+        var open = (await PostAsync(ann, "/api/v1/crm/leads", new { name = "New", email = "shared@example.test" })).Body.GetProperty("id").GetGuid();
+        await host.ReceiveAsync(Mail("<s1@x>", "shared@example.test"));
+        foreach (var lead in new[] { closed.Body.GetProperty("id").GetGuid(), open })
+        {
+            var timeline = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/timeline?filter[record]=lead:" + lead))).GetProperty("items");
+            Assert.Contains(timeline.EnumerateArray(), static i => i.GetProperty("kind").GetString() == "email");
+        }
+    }
+
+    [Fact]
+    [Trait("requirement", "E3")]
+    public async Task A_message_matched_only_to_a_person_has_no_owner_and_neither_has_a_linked_one()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var person = await host.CreatePersonAsync("Eve", "Adams", "eve@example.test");
+        await host.ReceiveAsync(Mail("<p1@x>", "eve@example.test"));
+        await host.ReceiveAsync(Mail("<p2@x>", "stranger@example.test"));
+        var timeline = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/timeline?filter[record]=person:" + person))).GetProperty("items");
+        var email = Assert.Single(timeline.EnumerateArray(), static i => i.GetProperty("kind").GetString() == "email");
+        Assert.Equal(JsonValueKind.Null, (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/activities/" + email.GetProperty("id").GetGuid()))).GetProperty("ownerId").ValueKind);
+        var pending = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/mail/review"))).GetProperty("items")[0].GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(ann, "/api/v1/crm/mail/review/" + pending + "/actions/link", new { links = new[] { new { kind = "person", recordId = person } } }));
+        var after = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/activities?filter[record]=person:" + person))).GetProperty("items");
+        Assert.All(after.EnumerateArray(), static a => Assert.Equal(JsonValueKind.Null, a.GetProperty("ownerId").ValueKind));
+    }
+
+    [Fact]
+    [Trait("requirement", "E3")]
+    public async Task Erasing_the_last_message_of_a_thread_erases_the_thread_with_its_raw_message_id()
+    {
+        await using var host = new CrmHost();
+        await host.ReceiveAsync(Mail("<gone@x>", "stranger@example.test", at: DateTimeOffset.UtcNow.AddDays(-45)));
+        Assert.True(await host.ThreadKeyExistsAsync("<gone@x>"));
+        await host.PurgeUnmatchedAsync();
+        Assert.False(await host.ThreadKeyExistsAsync("<gone@x>"));
+    }
+
+    [Fact]
+    [Trait("requirement", "E3")]
+    public async Task Linking_or_ignoring_needs_a_write_permission_and_reading_alone_gets_403()
+    {
+        await using var host = new CrmHost();
+        await host.ReceiveAsync(Mail("<w1@x>", "stranger@example.test"));
+        var ann = host.Client(CrmHost.Ann);
+        var id = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/mail/review"))).GetProperty("items")[0].GetProperty("id").GetGuid();
+        var dan = host.Client(CrmHost.Dan);
+        Assert.Equal(HttpStatusCode.OK, (await dan.GetAsync("/api/v1/crm/mail/review")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(dan, "/api/v1/crm/mail/review/" + id + "/actions/ignore", new { }));
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(dan, "/api/v1/crm/mail/review/" + id + "/actions/link", new { links = Array.Empty<object>() }));
+    }
+
+    private static async Task<HttpStatusCode> HookAsync(HttpClient client, string path, string messageId, string? password)
+    {
+        var body = "{\"type\":\"mail.received\",\"data\":{\"messageId\":\"" + messageId + "\",\"from\":{\"address\":\"stranger@example.test\"},\"to\":[{\"address\":\"log@crm.example.test\"}],\"subject\":\"hello\",\"receivedAt\":\"2026-12-18T10:00:00Z\",\"attachments\":[]}}";
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+        if (password is not null)
+        {
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(CrmHost.InboundUser + ":" + password)));
+        }
+
+        return (await client.SendAsync(request)).StatusCode;
+    }
+
+    [Fact]
+    [Trait("requirement", "E3")]
+    public async Task The_endpoint_rejects_an_unknown_registration_and_a_wrong_secret_and_a_repeat_is_one_effect()
+    {
+        await using var host = new CrmHost();
+        await host.SetInboundSecretAsync();
+        var hook = host.Anonymous();
+        Assert.True((int)await HookAsync(hook, "/hooks/crm/mail/nobody", "<h0@x>", CrmHost.InboundSecret) is >= 400);
+        Assert.True((int)await HookAsync(hook, "/hooks/crm/mail/alpha", "<h1@x>", "wrong") is 401 or 403);
+        Assert.True((int)await HookAsync(hook, "/hooks/crm/mail/alpha", "<h1@x>", null) is 401 or 403);
+        Assert.Equal(0, (await CrmHost.ReadAsync(await host.Client(CrmHost.Ann).GetAsync("/api/v1/crm/mail/review"))).GetProperty("items").GetArrayLength());
+        Assert.Equal(HttpStatusCode.OK, await HookAsync(hook, "/hooks/crm/mail/alpha", "<h2@x>", CrmHost.InboundSecret));
+        Assert.Equal(HttpStatusCode.OK, await HookAsync(hook, "/hooks/crm/mail/alpha", "<h2@x>", CrmHost.InboundSecret));
+        Assert.Equal(1, (await CrmHost.ReadAsync(await host.Client(CrmHost.Ann).GetAsync("/api/v1/crm/mail/review"))).GetProperty("items").GetArrayLength());
+    }
 }

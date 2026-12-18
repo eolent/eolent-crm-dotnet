@@ -71,6 +71,18 @@ public interface IEmailStore
     /// <summary>The tracked addresses of one message.</summary>
     Task<IReadOnlyList<EmailParticipant>> GetTrackedParticipantsAsync(Guid messageId, CancellationToken cancellationToken);
 
+    /// <summary>How many messages a thread has.</summary>
+    Task<int> CountThreadMessagesAsync(Guid threadId, CancellationToken cancellationToken);
+
+    /// <summary>One tracked thread, or null.</summary>
+    Task<EmailThread?> GetTrackedThreadAsync(Guid threadId, CancellationToken cancellationToken);
+
+    /// <summary>Whether a thread with this key exists.</summary>
+    Task<bool> ThreadKeyExistsAsync(string threadKey, CancellationToken cancellationToken);
+
+    /// <summary>Removes a thread.</summary>
+    void Remove(EmailThread thread);
+
     /// <summary>Removes a message.</summary>
     void Remove(EmailMessage message);
 
