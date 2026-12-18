@@ -12,5 +12,21 @@
   "Crm.Owner.Invalid.Title": "Vlastník není platný",
   "Crm.Owner.Invalid.Detail": "Vyberte aktivního uživatele jako vlastníka.",
   "Crm.Request.Conflict.Title": "Stejná data změnil někdo jiný",
-  "Crm.Request.Conflict.Detail": "Zopakujte požadavek."
+  "Crm.Request.Conflict.Detail": "Zopakujte požadavek.",
+  "Crm.Opportunities.PartyInvalid.Title": "Strana není platná",
+  "Crm.Opportunities.PartyInvalid.Detail": "Vyberte aktivní firmu nebo osobu z adresáře.",
+  "Crm.Opportunities.StageInvalid.Title": "Fáze není platná",
+  "Crm.Opportunities.StageInvalid.Detail": "Vyberte otevřenou fázi pipeline, nebo jinou fázi pipeline obchodu.",
+  "Crm.Opportunities.ReopenForbidden.Title": "Znovuotevření není povoleno",
+  "Crm.Opportunities.ReopenForbidden.Detail": "Opuštění vyhrané nebo prohrané fáze vyžaduje oprávnění znovu otevřít.",
+  "Crm.Opportunities.Closed.Title": "Obchod je uzavřený",
+  "Crm.Opportunities.Closed.Detail": "Pravděpodobnost vyhraného nebo prohraného obchodu se nemění.",
+  "Crm.Pipelines.NameTaken.Title": "Název pipeline je obsazený",
+  "Crm.Pipelines.NameTaken.Detail": "Pipeline s názvem {name} už existuje.",
+  "Crm.Pipelines.Kinds.Title": "Pipeline potřebuje tři druhy fází",
+  "Crm.Pipelines.Kinds.Detail": "Pipeline potřebuje alespoň jednu otevřenou, jednu vyhranou a jednu prohranou fázi.",
+  "Crm.Stages.NameTaken.Title": "Název fáze je obsazený",
+  "Crm.Stages.NameTaken.Detail": "Fáze s názvem {name} už v pipeline existuje.",
+  "Crm.Stages.InUse.Title": "Fáze se používá",
+  "Crm.Stages.InUse.Detail": "Ve fázi jsou obchody, proto nelze změnit její druh."
 }

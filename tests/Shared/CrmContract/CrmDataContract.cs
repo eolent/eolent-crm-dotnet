@@ -63,7 +63,7 @@ public abstract class CrmDataContract
             services.AddSingleton(time);
         }
 
-        services.AddEolent(m => m.AddModule(new Eolent.Audit.Api.AuditModule()).AddModule(new Eolent.Identity.Api.IdentityModule()).AddModule(new Eolent.Settings.Api.SettingsModule()).AddModule(new CrmModule()));
+        services.AddEolent(m => m.AddModule(new Eolent.Audit.Api.AuditModule()).AddModule(new Eolent.Identity.Api.IdentityModule()).AddModule(new Eolent.Settings.Api.SettingsModule()).AddModule(new Eolent.Parties.Api.PartiesModule()).AddModule(new CrmModule()));
         services.AddEolentTenancy();
         services.AddEolentAuthorization();
         services.AddEolentData<Context>((_, options) => UseProvider(options, database));
@@ -203,5 +203,44 @@ public abstract class CrmDataContract
         }));
         Assert.Equal(CrmErrors.LeadDuplicate, error.Code);
         Assert.NotEqual(first.Id, second.Id);
+    }
+
+    [Fact]
+    [Trait("requirement", "O1")]
+    public async Task First_reads_of_the_pipelines_racing_install_the_default_pipeline_once()
+    {
+        await using var host = NewHost();
+        var counts = await Task.WhenAll(Enumerable.Range(0, 5).Select(async _ =>
+        {
+            using var tenant = AmbientTenantContext.Use(TenantA);
+            await using var scope = host.CreateAsyncScope();
+            var pipelines = await scope.ServiceProvider.GetRequiredService<PipelineService>().ListAsync(true, CancellationToken.None);
+            return (pipelines.Count, pipelines[0].Stages.Count);
+        }));
+        Assert.All(counts, static c => Assert.Equal((1, 6), c));
+    }
+
+    [Fact]
+    [Trait("requirement", "O1")]
+    [Trait("requirement", "X4")]
+    public async Task Two_pipelines_with_one_name_racing_leave_one_and_the_other_is_told_the_name_is_taken()
+    {
+        await using var host = NewHost();
+        var outcomes = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+        {
+            using var tenant = AmbientTenantContext.Use(TenantA);
+            await using var scope = host.CreateAsyncScope();
+            try
+            {
+                await scope.ServiceProvider.GetRequiredService<PipelineService>().CreateAsync(new NewPipeline("Partners", [new NewStage("a", "open"), new NewStage("b", "won"), new NewStage("c", "lost")]), CancellationToken.None);
+                return "created";
+            }
+            catch (EolentException e)
+            {
+                return e.Code;
+            }
+        }));
+        Assert.Equal(1, outcomes.Count(static o => o == "created"));
+        Assert.All(outcomes.Where(static o => o != "created"), static o => Assert.Equal(CrmErrors.PipelineNameTaken, o));
     }
 }

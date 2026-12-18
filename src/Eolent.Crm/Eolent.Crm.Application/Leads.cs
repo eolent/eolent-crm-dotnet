@@ -76,6 +76,15 @@ public static class CrmEvents
 
     /// <summary>A lead changed status.</summary>
     public const string LeadStatusChanged = "crm.lead.status-changed";
+
+    /// <summary>An opportunity was created.</summary>
+    public const string OpportunityCreated = "crm.opportunity.created";
+
+    /// <summary>An opportunity was changed.</summary>
+    public const string OpportunityUpdated = "crm.opportunity.updated";
+
+    /// <summary>An opportunity moved to another stage.</summary>
+    public const string OpportunityStageChanged = "crm.opportunity.stage-changed";
 }
 
 /// <summary>The lead use cases (PRD L1, L2, L4, L6, L7, X1, X4).</summary>
@@ -165,7 +174,7 @@ public sealed class LeadService(
         lead.SearchKey = CrmText.SearchKey(name, key, company);
         if (patch.Has("source"))
         {
-            lead.Source = await ResolveSourceAsync(CrmText.Clean(patch.Apply("source", null)), cancellationToken).ConfigureAwait(false);
+            lead.Source = await options.ResolveSourceAsync(CrmText.Clean(patch.Apply("source", null)), cancellationToken).ConfigureAwait(false);
         }
 
         if (patch.Has("ownerId"))
@@ -231,7 +240,7 @@ public sealed class LeadService(
             await RefuseDuplicateAsync(key, null, cancellationToken).ConfigureAwait(false);
         }
 
-        var source = await ResolveSourceAsync(CrmText.Clean(request.Source), cancellationToken).ConfigureAwait(false);
+        var source = await options.ResolveSourceAsync(CrmText.Clean(request.Source), cancellationToken).ConfigureAwait(false);
         var caller = callers.Current?.Id;
         var owner = request.OwnerId is { } given ? await ReadOwnerAsync(given.ToString(), cancellationToken).ConfigureAwait(false) : await DefaultOwnerAsync(caller, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
@@ -257,12 +266,6 @@ public sealed class LeadService(
             UpdatedAt = now,
         };
     }
-
-    // A named source must be an active value; none named is the default of the list (other, or the first active value when the tenant turned other off).
-    private async Task<string> ResolveSourceAsync(string? code, CancellationToken cancellationToken)
-        => code is null
-            ? await options.DefaultCodeAsync(OptionKinds.LeadSource, "source", cancellationToken).ConfigureAwait(false)
-            : await options.RequireActiveAsync(OptionKinds.LeadSource, code, "source", cancellationToken).ConfigureAwait(false) ?? "other";
 
     private LeadStatusChange Change(Lead lead, string? from, string to, string? reason) => new() { Id = ids.NewId(), LeadId = lead.Id, FromStatus = from, ToStatus = to, Reason = reason, At = time.GetUtcNow(), By = callers.Current?.Id };
 

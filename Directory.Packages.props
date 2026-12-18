@@ -9,6 +9,10 @@
     <!-- TEMPORARY (docs/before-release.md): the kernel is built from source at a pinned commit (KERNEL_REF in .github/workflows/ci.yml, build/kernel-from-source.sh) and packed
          at this version into build/kernel-feed. At the release: set this to the released kernel version and remove the kernel-dev source of nuget.config. -->
     <EolentKernelVersion Condition="'$(EolentKernelVersion)' == ''">0.2.0-alpha.12.dev</EolentKernelVersion>
+    <!-- TEMPORARY (docs/before-release.md): Parties is packed from source (PARTIES_REF in ci.yml, build/parties-from-source.sh) because IPartyWriter is not released yet. It is built on the released
+         kernel named here; the kernel from source above satisfies its dependency. -->
+    <EolentPartiesVersion Condition="'$(EolentPartiesVersion)' == ''">0.2.0-alpha.13.dev</EolentPartiesVersion>
+    <EolentPartiesKernelVersion Condition="'$(EolentPartiesKernelVersion)' == ''">0.2.0-alpha.12</EolentPartiesKernelVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -27,6 +31,8 @@
     <PackageVersion Include="Eolent.Settings" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Audit" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Tenants" Version="$(EolentKernelVersion)" />
+    <PackageVersion Include="Eolent.Parties" Version="$(EolentPartiesVersion)" />
+    <PackageVersion Include="Eolent.Parties.Contracts" Version="$(EolentPartiesVersion)" />
   </ItemGroup>
 
   <ItemGroup>

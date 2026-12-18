@@ -28,6 +28,30 @@ public static class CrmErrors
     /// <summary>Someone else changed the same data at the same moment (X4): 409, repeat the request.</summary>
     public const string Conflict = "Crm.Request.Conflict";
 
+    /// <summary>A party of an opportunity is not an active record of Parties (PRD O2, Parties K4): 400.</summary>
+    public const string PartyInvalid = "Crm.Opportunities.PartyInvalid";
+
+    /// <summary>The stage is not an open stage of the opportunity's pipeline (PRD O2): 422.</summary>
+    public const string StageInvalid = "Crm.Opportunities.StageInvalid";
+
+    /// <summary>Leaving a won or lost stage needs the permission to reopen (PRD O3): 403.</summary>
+    public const string ReopenForbidden = "Crm.Opportunities.ReopenForbidden";
+
+    /// <summary>A closed opportunity's probability does not change (PRD O2): 409.</summary>
+    public const string OpportunityClosed = "Crm.Opportunities.Closed";
+
+    /// <summary>The pipeline name is taken (PRD O1): 409.</summary>
+    public const string PipelineNameTaken = "Crm.Pipelines.NameTaken";
+
+    /// <summary>A pipeline must keep a stage of each kind (PRD O1): 422.</summary>
+    public const string PipelineKinds = "Crm.Pipelines.Kinds";
+
+    /// <summary>The stage name is taken within the pipeline: 409.</summary>
+    public const string StageNameTaken = "Crm.Stages.NameTaken";
+
+    /// <summary>The stage has opportunities, so its kind cannot change (PRD O4): 409.</summary>
+    public const string StageInUse = "Crm.Stages.InUse";
+
     /// <summary>The owner is not an active user (PRD L6): 422.</summary>
     public const string OwnerInvalid = "Crm.Owner.Invalid";
 }
@@ -63,8 +87,8 @@ public sealed class MergePatch
     {
     }
 
-    /// <summary>Reads the named text properties of a JSON object.</summary>
-    public static MergePatch Read(JsonElement body, IReadOnlyCollection<string> names)
+    /// <summary>Reads the named properties of a JSON object: text, and for the names in <paramref name="numbers"/> also a JSON number (kept as its text).</summary>
+    public static MergePatch Read(JsonElement body, IReadOnlyCollection<string> names, IReadOnlyCollection<string>? numbers = null)
     {
         ArgumentNullException.ThrowIfNull(names);
         if (body.ValueKind != JsonValueKind.Object)
@@ -88,6 +112,9 @@ public sealed class MergePatch
                     break;
                 case JsonValueKind.String:
                     patch._values[name] = value.GetString();
+                    break;
+                case JsonValueKind.Number when numbers is not null && numbers.Contains(name):
+                    patch._values[name] = value.GetRawText();
                     break;
                 default:
                     problems.Add(ValidationItem.Invalid(name));

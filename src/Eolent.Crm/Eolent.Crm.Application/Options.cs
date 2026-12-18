@@ -149,6 +149,12 @@ public sealed class OptionService(IOptionStore store, IUnitOfWork unit, IAuditTr
             ?? throw new EolentValidationException([new ValidationItem(CrmErrors.OptionUnknown, path, null, new Dictionary<string, object?> { ["kind"] = kind })]);
     }
 
+    /// <summary>A named source must be an active value of the lead-source list; none named is the default of the list.</summary>
+    public async Task<string> ResolveSourceAsync(string? code, CancellationToken cancellationToken)
+        => code is null
+            ? await DefaultCodeAsync(OptionKinds.LeadSource, "source", cancellationToken).ConfigureAwait(false)
+            : await RequireActiveAsync(OptionKinds.LeadSource, code, "source", cancellationToken).ConfigureAwait(false) ?? "other";
+
     /// <summary>The names of a value as the API shows them.</summary>
     public static IReadOnlyDictionary<string, string> NamesOf(OptionValue value)
     {

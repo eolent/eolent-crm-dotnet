@@ -26,6 +26,10 @@ public sealed class CrmModule : EolentModule
         services.TryAddScoped<OptionService>();
         services.TryAddScoped<ILeadStore, EfLeadStore>();
         services.TryAddScoped<LeadService>();
+        services.TryAddScoped<IPipelineStore, EfPipelineStore>();
+        services.TryAddScoped<PipelineService>();
+        services.TryAddScoped<IOpportunityStore, EfOpportunityStore>();
+        services.TryAddScoped<OpportunityService>();
 
         // Other modules use this one only through its Contracts project (ADR 0009).
         services.TryAddScoped<ICrm>(static provider => provider.GetRequiredService<LeadService>());

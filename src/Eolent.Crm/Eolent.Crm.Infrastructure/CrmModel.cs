@@ -56,5 +56,70 @@ public sealed class CrmModel : IModuleModel
             e.Property(static x => x.Names).IsRequired();
             e.HasIndex(static x => new { x.TenantId, x.Kind, x.Code }).IsUnique();
         });
+        modelBuilder.Entity<Pipeline>(e =>
+        {
+            e.ToTable("crm_pipelines");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.Name).HasMaxLength(100).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.Name }).IsUnique();
+        });
+        modelBuilder.Entity<PipelineStage>(e =>
+        {
+            e.ToTable("crm_pipeline_stages");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(static x => x.Kind).HasMaxLength(10).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.PipelineId, x.SortOrder }).IsUnique();
+            e.HasIndex(static x => new { x.TenantId, x.PipelineId, x.Name }).IsUnique();
+        });
+        modelBuilder.Entity<Opportunity>(e =>
+        {
+            e.ToTable("crm_opportunities");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(static x => x.SearchKey).HasMaxLength(200);
+            e.Property(static x => x.Value).HasPrecision(19, 4);
+            e.Property(static x => x.Currency).HasMaxLength(3);
+            e.Property(static x => x.Source).HasMaxLength(50).IsRequired();
+            e.Property(static x => x.LostReason).HasMaxLength(50);
+            e.HasIndex(static x => new { x.TenantId, x.PipelineId, x.StageId });
+            e.HasIndex(static x => new { x.TenantId, x.OwnerId, x.ClosedAt });
+            e.HasIndex(static x => new { x.TenantId, x.CompanyId });
+            e.HasIndex(static x => new { x.TenantId, x.PersonId });
+            e.HasIndex(static x => new { x.TenantId, x.CreatedAt });
+        });
+        modelBuilder.Entity<OpportunityContact>(e =>
+        {
+            e.ToTable("crm_opportunity_contacts");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.Role).HasMaxLength(100);
+            e.HasIndex(static x => new { x.TenantId, x.OpportunityId, x.PersonId }).IsUnique();
+        });
+        modelBuilder.Entity<OpportunityDocument>(e =>
+        {
+            e.ToTable("crm_opportunity_documents");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.Module).HasMaxLength(100).IsRequired();
+            e.Property(static x => x.EntityType).HasMaxLength(100).IsRequired();
+            e.Property(static x => x.EntityId).HasMaxLength(128).IsRequired();
+            e.Property(static x => x.Title).HasMaxLength(200).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.OpportunityId });
+        });
+        modelBuilder.Entity<OpportunityStageChange>(e =>
+        {
+            e.ToTable("crm_opportunity_stage_changes");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.LostReason).HasMaxLength(50);
+            e.Property(static x => x.Value).HasPrecision(19, 4);
+            e.Property(static x => x.Currency).HasMaxLength(3);
+            e.HasIndex(static x => new { x.TenantId, x.OpportunityId, x.ChangedAt });
+            e.HasIndex(static x => new { x.TenantId, x.ToStageId, x.ChangedAt });
+        });
     }
 }

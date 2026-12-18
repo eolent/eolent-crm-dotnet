@@ -12,5 +12,21 @@
   "Crm.Owner.Invalid.Title": "The owner is not valid",
   "Crm.Owner.Invalid.Detail": "Choose an active user as the owner.",
   "Crm.Request.Conflict.Title": "Someone else changed the same data",
-  "Crm.Request.Conflict.Detail": "Repeat the request."
+  "Crm.Request.Conflict.Detail": "Repeat the request.",
+  "Crm.Opportunities.PartyInvalid.Title": "A party is not valid",
+  "Crm.Opportunities.PartyInvalid.Detail": "Choose an active company or person of Parties.",
+  "Crm.Opportunities.StageInvalid.Title": "The stage is not valid",
+  "Crm.Opportunities.StageInvalid.Detail": "Choose an open stage of the pipeline, or another stage of the opportunity's pipeline.",
+  "Crm.Opportunities.ReopenForbidden.Title": "You cannot reopen",
+  "Crm.Opportunities.ReopenForbidden.Detail": "Leaving a won or lost stage needs the permission to reopen.",
+  "Crm.Opportunities.Closed.Title": "The opportunity is closed",
+  "Crm.Opportunities.Closed.Detail": "The probability of a won or lost opportunity does not change.",
+  "Crm.Pipelines.NameTaken.Title": "The pipeline name is taken",
+  "Crm.Pipelines.NameTaken.Detail": "A pipeline named {name} exists.",
+  "Crm.Pipelines.Kinds.Title": "A pipeline needs three kinds of stage",
+  "Crm.Pipelines.Kinds.Detail": "A pipeline needs at least one open, one won and one lost stage.",
+  "Crm.Stages.NameTaken.Title": "The stage name is taken",
+  "Crm.Stages.NameTaken.Detail": "A stage named {name} exists in the pipeline.",
+  "Crm.Stages.InUse.Title": "The stage is in use",
+  "Crm.Stages.InUse.Detail": "Opportunities are in the stage, so its kind cannot change."
 }
