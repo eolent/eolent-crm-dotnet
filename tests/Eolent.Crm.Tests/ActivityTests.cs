@@ -134,4 +134,35 @@ public sealed class ActivityTests
         Assert.Equal(["c"], timeline.EnumerateArray().Where(static i => i.GetProperty("type").GetString() == "activity").Select(static i => i.GetProperty("subject").GetString()!).ToArray());
         Assert.NotEqual(Guid.Empty, annsCall.GetProperty("id").GetGuid());
     }
+
+    [Fact]
+    [Trait("requirement", "A3")]
+    public async Task A_failure_partway_through_the_reminders_marks_nothing_so_the_retry_sends_every_one()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var lead = await LeadAsync(ann, "lena@example.test");
+        var links = new[] { new { kind = "lead", recordId = lead } };
+        foreach (var subject in new[] { "a", "b", "c" })
+        {
+            await PostAsync(ann, "/api/v1/crm/activities", new { kind = "task", subject, dueAt = "2020-01-01T10:00:00Z", ownerId = CrmHost.Ann, links });
+        }
+
+        await host.RunFailingRemindersAsync();
+        Assert.Equal(3, await host.RunRemindersAsync());
+        Assert.Equal(3, host.Mail.Sent.Count(static m => m.Key.StartsWith("crm:task-reminder:", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    [Trait("requirement", "A6")]
+    public async Task A_read_only_principal_cannot_delete_an_activity()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var lead = await LeadAsync(ann, "lena@example.test");
+        var (_, note) = await PostAsync(ann, "/api/v1/crm/activities", new { kind = "note", subject = "n", ownerId = CrmHost.Dan, links = new[] { new { kind = "lead", recordId = lead } } });
+        var dan = host.Client(CrmHost.Dan);
+        Assert.Equal(HttpStatusCode.OK, (await dan.GetAsync("/api/v1/crm/activities/" + note.GetProperty("id").GetGuid())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dan.DeleteAsync("/api/v1/crm/activities/" + note.GetProperty("id").GetGuid())).StatusCode);
+    }
 }

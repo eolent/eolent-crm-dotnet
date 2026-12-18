@@ -500,8 +500,8 @@
       "operationId": "crmActivitiesDelete",
       "method": "DELETE",
       "path": "/api/v1/crm/activities/{activityId}",
-      "description": "Delete an activity with its links and attendees. It needs Crm.Activities.Delete, except that the owner of a task or note may delete their own; a logged e-mail is never deleted this way.",
-      "permission": "Crm.Activities.Read",
+      "description": "Delete an activity with its links and attendees. It needs Crm.Activities.Update, and then either Crm.Activities.Delete or being the owner of the task or note; a logged e-mail is never deleted this way.",
+      "permission": "Crm.Activities.Update",
       "tenancy": "tenantScoped",
       "entity": "Activity"
     },

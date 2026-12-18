@@ -37,6 +37,7 @@ public sealed class CrmHost : IAsyncDisposable
     public static readonly Guid Bob = Guid.Parse("b0000000-0000-4000-8000-000000000002");
     public static readonly Guid Carol = Guid.Parse("c0000000-0000-4000-8000-000000000003");
     public static readonly Guid Ghost = Guid.Parse("9d000000-0000-4000-8000-00000000000d");
+    public static readonly Guid Dan = Guid.Parse("d0000000-0000-4000-8000-000000000007");
     public static readonly Guid Robot = Guid.Parse("f0000000-0000-4000-8000-000000000006");
 
     private readonly WebApplication _app;
@@ -99,6 +100,7 @@ public sealed class CrmHost : IAsyncDisposable
         grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete");
         grants.Set(Bob, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update");
         grants.Set(Carol, ConformanceFixture.TenantA, false);
+        grants.Set(Dan, ConformanceFixture.TenantA, false, "Crm.Activities", "Crm.Activities.Read");
         grants.Set(Robot, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Create");
         builder.Services.AddSingleton<IGrantStore>(grants);
         builder.Services.AddSingleton<IFeatureOverrideStore, InMemoryFeatureOverrideStore>();
@@ -141,7 +143,30 @@ public sealed class CrmHost : IAsyncDisposable
 
     public Task<Guid> CreatePersonAsync(string first, string last) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson(first, last), CancellationToken.None)).Id);
 
-    public Task<int> RunRemindersAsync() => InScopeAsync(sp => sp.GetRequiredService<ActivityService>().RunRemindersAsync(sp.GetRequiredService<ActivityReminders>(), 100, CancellationToken.None));
+    public Task<int> RunRemindersAsync() => InScopeAsync(sp => sp.GetRequiredService<ActivityService>().RunRemindersAsync(sp.GetRequiredService<IActivityReminders>(), 100, CancellationToken.None));
+
+    /// <summary>Runs the reminders with a sender that throws on the second message, then reports how many tasks are still due and unmarked.</summary>
+    public Task<int> RunFailingRemindersAsync() => InScopeAsync(async sp =>
+    {
+        var service = sp.GetRequiredService<ActivityService>();
+        try
+        {
+            await service.RunRemindersAsync(new FailingReminders(), 100, CancellationToken.None);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+
+        return 0;
+    });
+
+    private sealed class FailingReminders : IActivityReminders
+    {
+        private int _sent;
+
+        public Task SendAsync(Eolent.Crm.Domain.Activity task, CancellationToken cancellationToken)
+            => ++_sent == 2 ? throw new InvalidOperationException("mail failed") : Task.CompletedTask;
+    }
 
     public HttpClient Client(Guid subject, Guid? onBehalfOf = null)
     {

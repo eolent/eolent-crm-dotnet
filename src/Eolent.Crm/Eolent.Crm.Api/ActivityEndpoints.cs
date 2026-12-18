@@ -126,8 +126,8 @@ internal static class ActivityEndpoints
             .EmitsETag()
             .Produces<ActivityResponse>(StatusCodes.Status200OK);
         endpoints.MapDelete("/api/v1/crm/activities/{activityId}", (Func<string, HttpContext, ActivityService, Task<IResult>>)DeleteAsync)
-            .RequirePermission("Crm.Activities.Read")
-            .EolentOperation(Module, "crmActivitiesDelete", Tenancy.TenantScoped, "Activity", "Delete an activity with its links and attendees. It needs Crm.Activities.Delete, except that the owner of a task or note may delete their own; a logged e-mail is never deleted this way.")
+            .RequirePermission("Crm.Activities.Update")
+            .EolentOperation(Module, "crmActivitiesDelete", Tenancy.TenantScoped, "Activity", "Delete an activity with its links and attendees. It needs Crm.Activities.Update, and then either Crm.Activities.Delete or being the owner of the task or note; a logged e-mail is never deleted this way.")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status204NoContent);
         endpoints.MapGet("/api/v1/crm/timeline", (Func<HttpContext, ActivityService, ListCursorCodec, Task<IResult>>)TimelineAsync)

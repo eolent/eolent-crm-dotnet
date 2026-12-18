@@ -34,6 +34,7 @@ public sealed class CrmModule : EolentModule
         services.TryAddScoped<IActivityStore, EfActivityStore>();
         services.TryAddScoped<ActivityService>();
         services.TryAddScoped<ActivityReminders>();
+        services.TryAddScoped<IActivityReminders>(static provider => provider.GetRequiredService<ActivityReminders>());
         services.AddEolentJob<RemindersJob>(RemindersJob.Name);
 
         // Other modules use this one only through its Contracts project (ADR 0009).

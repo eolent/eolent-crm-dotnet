@@ -749,8 +749,8 @@
         "tags": [
           "crm"
         ],
-        "summary": "Delete an activity with its links and attendees. It needs Crm.Activities.Delete, except that the owner of a task or note may delete their own; a logged e-mail is never deleted this way.",
-        "x-eolent-permission": "Crm.Activities.Read",
+        "summary": "Delete an activity with its links and attendees. It needs Crm.Activities.Update, and then either Crm.Activities.Delete or being the owner of the task or note; a logged e-mail is never deleted this way.",
+        "x-eolent-permission": "Crm.Activities.Update",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
           {
@@ -769,7 +769,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Delete an activity with its links and attendees. It needs Crm.Activities.Delete, except that the owner of a task or note may delete their own; a logged e-mail is never deleted this way."
+            "description": "Delete an activity with its links and attendees. It needs Crm.Activities.Update, and then either Crm.Activities.Delete or being the owner of the task or note; a logged e-mail is never deleted this way."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",

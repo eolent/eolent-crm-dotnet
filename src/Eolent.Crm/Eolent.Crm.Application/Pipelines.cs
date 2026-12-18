@@ -243,11 +243,6 @@ public sealed class PipelineService(IPipelineStore store, IUnitOfWork unit, IAud
 
         if (probability is { } p)
         {
-            if (p is < 0 or > 100)
-            {
-                throw new EolentValidationException([ValidationItem.Invalid("probability")]);
-            }
-
             stage.Probability = ProbabilityFor(stage.Kind, p);
         }
 

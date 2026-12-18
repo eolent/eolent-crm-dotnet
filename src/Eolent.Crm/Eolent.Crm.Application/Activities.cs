@@ -336,8 +336,12 @@ public sealed class ActivityService(
         return kind is not null && RecordKinds.WithId.Contains(kind) && id is { } i ? RecordKinds.Key(kind, i, null, null, null) : null;
     }
 
-    /// <summary>Queues the reminder of each task that has become due, once per task (PRD A3), and returns how many were handled; run by the job <c>Crm.Reminders.Run</c>.</summary>
-    public async Task<int> RunRemindersAsync(ActivityReminders reminders, int max, CancellationToken cancellationToken)
+    /// <summary>
+    /// Queues the reminder of each task that has become due, once per task (PRD A3), and returns how many were handled; run by the job <c>Crm.Reminders.Run</c>. The mark and the queued mail are one
+    /// atomic change: the mail module's sender adds the message to the same unit of work (spec/mail.md section 3), and everything is committed once at the end. If a send throws partway, nothing
+    /// is saved, no task is marked and no message exists, so the retry starts clean and no reminder goes twice.
+    /// </summary>
+    public async Task<int> RunRemindersAsync(IActivityReminders reminders, int max, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reminders);
         var now = time.GetUtcNow();
@@ -570,10 +574,17 @@ public sealed class ActivityService(
         => caller is { } id && (await directory.GetContactsAsync([id], cancellationToken).ConfigureAwait(false)).Count > 0 ? id : throw new EolentValidationException([ValidationItem.Required("ownerId")]);
 }
 
-/// <summary>Queues the reminder e-mail of a due task to its owner (PRD A3), once: the key is the task's id. Without the mail module the sender refuses quietly. The text holds the subject the owner wrote, never a record's data.</summary>
-public sealed class ActivityReminders(IMailSender mail, IPrincipalDirectory directory, IMessageLocalizer localizer, IDefaultCultureProvider cultures, ITenantContext tenants)
+/// <summary>Sends the reminder of a due task.</summary>
+public interface IActivityReminders
 {
     /// <summary>Queues the reminder of <paramref name="task"/>.</summary>
+    Task SendAsync(Activity task, CancellationToken cancellationToken);
+}
+
+/// <summary>Queues the reminder e-mail of a due task to its owner (PRD A3), once: the key is the task's id. Without the mail module the sender refuses quietly. The text holds the subject the owner wrote, never a record's data.</summary>
+public sealed class ActivityReminders(IMailSender mail, IPrincipalDirectory directory, IMessageLocalizer localizer, IDefaultCultureProvider cultures, ITenantContext tenants) : IActivityReminders
+{
+    /// <inheritdoc />
     public async Task SendAsync(Activity task, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(task);
@@ -607,7 +618,7 @@ public sealed class ActivityReminders(IMailSender mail, IPrincipalDirectory dire
 }
 
 /// <summary>The job <c>Crm.Reminders.Run</c> (per tenant, every 15 minutes): reminds the owners of tasks that have become due (PRD A3).</summary>
-public sealed class RemindersJob(ActivityService service, ActivityReminders reminders) : Eolent.Kernel.Jobs.IJob
+public sealed class RemindersJob(ActivityService service, IActivityReminders reminders) : Eolent.Kernel.Jobs.IJob
 {
     /// <summary>The job's manifest name.</summary>
     public const string Name = "Crm.Reminders.Run";
