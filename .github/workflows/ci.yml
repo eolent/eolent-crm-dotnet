@@ -126,7 +126,7 @@ jobs:
           repository: eolent/eolent
           ref: ${{ env.HUB_REF }}
           path: hub
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: "CRM (the allowed list is what the plan has not built yet)"
