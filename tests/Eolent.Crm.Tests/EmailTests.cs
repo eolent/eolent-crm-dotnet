@@ -28,6 +28,8 @@ public sealed class EmailTests
         await using var host = new CrmHost();
         var ann = host.Client(CrmHost.Ann);
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/api/v1/crm/email-templates", new { name = "Hello", language = "en", subject = "Hi {{lead.secret}}", body = "x" })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/api/v1/crm/email-templates", new { name = "Plain", language = "en", subject = "Hi {{name}}", body = "x" })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/api/v1/crm/email-templates", new { name = "Deep", language = "en", subject = "s", body = "{{lead.name.x}} {{lead_name}}" })).Response.StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await PostAsync(ann, "/api/v1/crm/email-templates", new { name = "Hello", language = "en", subject = "Hi {{lead.name}}", body = "Dear {{lead.name}}, from {{owner.name}}" })).Response.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(ann, "/api/v1/crm/email-templates", new { name = "HELLO", language = "en", subject = "s", body = "b" })).Response.StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await PostAsync(ann, "/api/v1/crm/email-templates", new { name = "Hello", language = "cs", subject = "Ahoj {{lead.name}}", body = "Dobrý den, {{lead.name}}" })).Response.StatusCode);
@@ -88,5 +90,19 @@ public sealed class EmailTests
         Assert.Contains("Crm.Email.RecipientNoAddress", body2.ToString(), StringComparison.Ordinal);
         Assert.Empty(host.Mail.Sent);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(host.Client(CrmHost.Robot), "/api/v1/crm/emails", new { subject = "Hi", body = "x", recipients })).Response.StatusCode);
+    }
+
+    [Fact]
+    [Trait("requirement", "E2")]
+    public async Task A_subject_that_grows_past_the_limit_when_filled_in_is_refused_with_400()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var longName = new string('x', 190);
+        var lead = (await PostAsync(ann, "/api/v1/crm/leads", new { name = longName, email = "long@example.test" })).Body.GetProperty("id").GetGuid();
+        var (response, body) = await PostAsync(ann, "/api/v1/crm/emails", new { subject = "{{lead.name}} {{lead.name}}", body = "x", recipients = new[] { new { kind = "lead", id = lead } } });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Crm.Email.FieldInvalid", body.ToString(), StringComparison.Ordinal);
+        Assert.Empty(host.Mail.Sent);
     }
 }

@@ -243,7 +243,15 @@ public sealed partial class EmailService(
                     ["opportunity.name"] = opportunity?.Name,
                     ["owner.name"] = sender?.DisplayName,
                 };
-                prepared.Add((r, to, Merge(rawSubject, values, $"recipients[{i}]"), Merge(rawBody, values, $"recipients[{i}]"), lead?.Id, person?.Id));
+                var mergedSubject = Merge(rawSubject, values, $"recipients[{i}]");
+
+                // The merged subject is what is queued and logged, so its length and shape are checked after the fields are filled in.
+                if (mergedSubject.Length > 255 || mergedSubject.AsSpan().ContainsAny('\r', '\n', '\0'))
+                {
+                    throw new EolentValidationException([new ValidationItem(CrmErrors.FieldInvalid, $"recipients[{i}]")]);
+                }
+
+                prepared.Add((r, to, mergedSubject, Merge(rawBody, values, $"recipients[{i}]"), lead?.Id, person?.Id));
             }
 
             var sent = new List<SentEmail>();
@@ -359,6 +367,6 @@ public sealed partial class EmailService(
         template.Purpose = CrmText.Clean(purpose);
     }
 
-    [GeneratedRegex(@"\{\{\s*([A-Za-z]+\.[A-Za-z]+)\s*\}\}", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    [GeneratedRegex(@"\{\{\s*([^{}]*?)\s*\}\}", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex FieldPattern();
 }
