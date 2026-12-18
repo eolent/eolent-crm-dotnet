@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Eolent.Crm.Infrastructure</RootNamespace>
+    <Description>The Crm module's store over EF Core: its tables.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Eolent.Kernel.Data" />
+    <ProjectReference Include="..\Eolent.Crm.Application\Eolent.Crm.Application.csproj" />
+    <ProjectReference Include="..\Eolent.Crm.Contracts\Eolent.Crm.Contracts.csproj" />
+    <ProjectReference Include="..\Eolent.Crm.Domain\Eolent.Crm.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,33 @@
+using System;
+using Eolent.Crm.Application;
+using Eolent.Crm.Contracts;
+using Eolent.Crm.Infrastructure;
+using Eolent.Kernel.Data;
+using Eolent.Kernel.Modules;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Eolent.Crm.Api;
+
+/// <summary>
+/// The CRM module: leads, the lifecycle of people and companies, opportunities and activities (the steps of the plan add them one by one). Add it with <c>builder.AddModule(new CrmModule())</c> after the
+/// identity, parties, settings and jobs modules (and the mail module, which is optional: without it no e-mail is sent); it registers its own model (<c>IModuleModel</c>). Map the operations with
+/// <c>endpoints.MapEolentCrm()</c> and call <c>AddEolentListQueries()</c> for their cursors.
+/// </summary>
+public sealed class CrmModule : EolentModule
+{
+    /// <inheritdoc />
+    public override void ConfigureServices(IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IModuleModel, CrmModel>());
+        services.TryAddScoped<IOptionStore, EfOptionStore>();
+        services.TryAddScoped<OptionService>();
+        services.TryAddScoped<ILeadStore, EfLeadStore>();
+        services.TryAddScoped<LeadService>();
+
+        // Other modules use this one only through its Contracts project (ADR 0009).
+        services.TryAddScoped<ICrm>(static provider => provider.GetRequiredService<LeadService>());
+    }
+}

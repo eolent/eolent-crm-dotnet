@@ -1,0 +1,266 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Eolent.Crm.Application;
+using Eolent.Crm.Contracts;
+using Eolent.Crm.Domain;
+using Eolent.Kernel.AspNetCore;
+using Eolent.Kernel.Errors;
+using Eolent.Kernel.Manifests;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace Eolent.Crm.Api;
+
+/// <summary>A lead as the API shows it.</summary>
+public sealed record LeadResponse(
+    Guid Id,
+    string? Name,
+    string? Email,
+    string? Phone,
+    string? CompanyName,
+    string? Country,
+    string? Language,
+    string Source,
+    string? Note,
+    Guid? OwnerId,
+    string Status,
+    string? DisqualifyReason,
+    string Version,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+/// <summary>The envelope of a list of leads (spec/api-conventions.md section 5).</summary>
+public sealed record LeadListResponse(IReadOnlyList<LeadResponse> Items, string? NextCursor, int? TotalCount = null);
+
+/// <summary>Body of <c>crmLeadsSetStatus</c>.</summary>
+public sealed record SetStatusBody(string? Status, string? Reason);
+
+/// <summary>One change of a lead's status.</summary>
+public sealed record StatusChangeResponse(string? From, string To, string? Reason, DateTimeOffset At, Guid? By);
+
+/// <summary>The status history of a lead.</summary>
+public sealed record StatusHistoryResponse(IReadOnlyList<StatusChangeResponse> Items);
+
+/// <summary>A value of an option list.</summary>
+public sealed record OptionResponse(Guid Id, string Kind, string Code, IReadOnlyDictionary<string, string> Names, int Position, bool Active, string Version);
+
+/// <summary>The values of an option list.</summary>
+public sealed record OptionListResponse(IReadOnlyList<OptionResponse> Items);
+
+/// <summary>Body of <c>crmOptionsUpdate</c>: every property is optional.</summary>
+public sealed record UpdateOptionBody(IReadOnlyDictionary<string, string>? Names, int? Position, bool? Active);
+
+/// <summary>The operations of the module, each declared once with <c>EolentOperation</c> (run the tests with <c>EOLENT_UPDATE_MANIFESTS=1</c> to rewrite the manifest <c>operations</c>).</summary>
+public static class CrmEndpoints
+{
+    /// <summary>The module's manifest name.</summary>
+    public const string Module = "crm";
+
+    private const string LeadCursor = "crm-leads";
+
+    private static readonly ListQuerySpec LeadSpec = new()
+    {
+        Filterable = [new ListFilterSpec("status"), new ListFilterSpec("owner"), new ListFilterSpec("source")],
+        Sortable = ["createdAt"],
+        DefaultSort = new ListSort("createdAt", Descending: true),
+        Searchable = true,
+    };
+
+    /// <summary>Maps the operations of the module.</summary>
+    public static IEndpointRouteBuilder MapEolentCrm(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        endpoints.MapGet("/api/v1/crm/leads", (Func<HttpContext, LeadService, ListCursorCodec, Task<IResult>>)ListLeadsAsync)
+            .RequirePermission("Crm.Leads.Read")
+            .EolentOperation(Module, "crmLeadsList", Tenancy.TenantScoped, "Lead", "The leads that are not converted or merged, newest first; filter[status], filter[owner] (a user id, or none for the unassigned ones), filter[source]; q searches name, e-mail and company name.")
+            .EolentList(LeadSpec)
+            .Produces<LeadListResponse>(StatusCodes.Status200OK);
+        endpoints.MapPost("/api/v1/crm/leads", (Func<HttpContext, LeadService, Task<IResult>>)CreateLeadAsync)
+            .RequirePermission("Crm.Leads.Create")
+            .EolentOperation(Module, "crmLeadsCreate", Tenancy.TenantScoped, "Lead", "Create a lead: a name or an e-mail is required. An address that an open lead already has is refused with 409 and the id of that lead.")
+            .Idempotent()
+            .Accepts<NewLead>("application/json")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .EmitsETag()
+            .Produces<LeadResponse>(StatusCodes.Status201Created);
+        endpoints.MapGet("/api/v1/crm/leads/{leadId}", (Func<string, HttpContext, LeadService, Task<IResult>>)GetLeadAsync)
+            .RequirePermission("Crm.Leads.Read")
+            .EolentOperation(Module, "crmLeadsGet", Tenancy.TenantScoped, "Lead", "One lead.")
+            .EmitsETag()
+            .Produces<LeadResponse>(StatusCodes.Status200OK);
+        endpoints.MapPatch("/api/v1/crm/leads/{leadId}", (Func<string, HttpContext, LeadService, Task<IResult>>)UpdateLeadAsync)
+            .RequirePermission("Crm.Leads.Update")
+            .EolentOperation(Module, "crmLeadsUpdate", Tenancy.TenantScoped, "Lead", "Change a lead (JSON Merge Patch); a converted or merged lead is final and is refused with 409.")
+            .Accepts<NewLead>("application/merge-patch+json", "application/json")
+            .RequiresIfMatch()
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .EmitsETag()
+            .Produces<LeadResponse>(StatusCodes.Status200OK);
+        endpoints.MapPost("/api/v1/crm/leads/{leadId}/actions/set-status", (Func<string, HttpContext, LeadService, Task<IResult>>)SetStatusAsync)
+            .RequirePermission("Crm.Leads.Update")
+            .EolentOperation(Module, "crmLeadsSetStatus", Tenancy.TenantScoped, "Lead", "Move a lead between new, working, nurture, qualified and disqualified; disqualified needs a reason from the tenant's list and goes back to working only.")
+            .Accepts<SetStatusBody>("application/json")
+            .RequiresIfMatch()
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .EmitsETag()
+            .Produces<LeadResponse>(StatusCodes.Status200OK);
+        endpoints.MapGet("/api/v1/crm/leads/{leadId}/history", (Func<string, HttpContext, LeadService, Task<IResult>>)HistoryAsync)
+            .RequirePermission("Crm.Leads.Read")
+            .EolentOperation(Module, "crmLeadsHistory", Tenancy.TenantScoped, "Lead", "The status changes of a lead, oldest first.")
+            .Produces<StatusHistoryResponse>(StatusCodes.Status200OK);
+        endpoints.MapGet("/api/v1/crm/options/{kind}", (Func<string, HttpContext, OptionService, Task<IResult>>)ListOptionsAsync)
+            .RequireAuthenticatedCaller()
+            .EolentOperation(Module, "crmOptionsList", Tenancy.TenantScoped, "Option", "The values of one list (lifecycle-stage, lead-source, disqualify-reason, lost-reason, signal-kind): the active ones, or every one with includeInactive=true.")
+            .Produces<OptionListResponse>(StatusCodes.Status200OK);
+        endpoints.MapPost("/api/v1/crm/options/{kind}", (Func<string, HttpContext, OptionService, Task<IResult>>)CreateOptionAsync)
+            .RequirePermission("Crm.Options.Manage")
+            .EolentOperation(Module, "crmOptionsCreate", Tenancy.TenantScoped, "Option", "Add a value to a list; the code is unique within the list.")
+            .Idempotent()
+            .Accepts<CreateOption>("application/json")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .EmitsETag()
+            .Produces<OptionResponse>(StatusCodes.Status201Created);
+        endpoints.MapPatch("/api/v1/crm/option-values/{optionId}", (Func<string, HttpContext, OptionService, Task<IResult>>)UpdateOptionAsync)
+            .RequirePermission("Crm.Options.Manage")
+            .EolentOperation(Module, "crmOptionsUpdate", Tenancy.TenantScoped, "Option", "Change the names, the position or the active flag of a value; a value in use is deactivated, never removed.")
+            .Accepts<UpdateOptionBody>("application/json")
+            .RequiresIfMatch()
+            .EmitsETag()
+            .Produces<OptionResponse>(StatusCodes.Status200OK);
+        return endpoints;
+    }
+
+    private static LeadResponse Show(Lead l) => new(l.Id, l.Name, l.Email, l.Phone, l.Company, l.Country, l.Language, l.Source, l.Note, l.OwnerId, l.Status, l.DisqualifyReason, l.Version, l.CreatedAt, l.UpdatedAt);
+
+    private static OptionResponse Show(OptionValue o) => new(o.Id, o.Kind, o.Code, OptionService.NamesOf(o), o.Position, o.Active, o.Version);
+
+    private static Guid ParseId(string text) => Guid.TryParse(text, out var id) ? id : throw EolentException.NotFound();
+
+    private static async Task<byte[]> ReadBodyAsync(HttpContext context)
+    {
+        using var buffer = new MemoryStream();
+        await context.Request.Body.CopyToAsync(buffer, context.RequestAborted).ConfigureAwait(false);
+        return buffer.ToArray();
+    }
+
+    private static async Task<IResult> CreateLeadAsync(HttpContext context, LeadService service)
+    {
+        var request = await context.Request.ReadFromJsonAsync<NewLead>(context.RequestAborted).ConfigureAwait(false)
+            ?? throw new EolentValidationException([new ValidationItem("Eolent.Validation.Malformed")]);
+        var lead = await service.CreateAsync(request, context.RequestAborted).ConfigureAwait(false);
+        context.Response.SetETag(lead);
+        return Results.Created($"/api/v1/crm/leads/{lead.Id}", Show(lead));
+    }
+
+    private static async Task<IResult> GetLeadAsync(string leadId, HttpContext context, LeadService service)
+    {
+        var lead = await service.GetRequiredAsync(ParseId(leadId), context.RequestAborted).ConfigureAwait(false);
+        context.Response.SetETag(lead);
+        return Results.Ok(Show(lead));
+    }
+
+    private static async Task<IResult> UpdateLeadAsync(string leadId, HttpContext context, LeadService service)
+    {
+        var lead = await service.GetRequiredAsync(ParseId(leadId), context.RequestAborted).ConfigureAwait(false);
+
+        // The precondition comes before the body is looked at: a stale or missing If-Match is 412 or 428 whatever the body says.
+        context.Request.CheckIfMatch(lead);
+        var body = JsonSerializer.Deserialize<JsonElement>(await ReadBodyAsync(context).ConfigureAwait(false));
+        await service.UpdateAsync(lead, MergePatch.Read(body, LeadService.PatchNames), context.RequestAborted).ConfigureAwait(false);
+        context.Response.SetETag(lead);
+        return Results.Ok(Show(lead));
+    }
+
+    private static async Task<IResult> SetStatusAsync(string leadId, HttpContext context, LeadService service)
+    {
+        var lead = await service.GetRequiredAsync(ParseId(leadId), context.RequestAborted).ConfigureAwait(false);
+        context.Request.CheckIfMatch(lead);
+        var body = await context.Request.ReadFromJsonAsync<SetStatusBody>(context.RequestAborted).ConfigureAwait(false)
+            ?? throw new EolentValidationException([new ValidationItem("Eolent.Validation.Malformed")]);
+        await service.SetStatusAsync(lead, body.Status, body.Reason, context.RequestAborted).ConfigureAwait(false);
+        context.Response.SetETag(lead);
+        return Results.Ok(Show(lead));
+    }
+
+    private static async Task<IResult> HistoryAsync(string leadId, HttpContext context, LeadService service)
+    {
+        var lead = await service.GetRequiredAsync(ParseId(leadId), context.RequestAborted).ConfigureAwait(false);
+        var items = await service.HistoryAsync(lead.Id, context.RequestAborted).ConfigureAwait(false);
+        return Results.Json(new StatusHistoryResponse([.. items.Select(static c => new StatusChangeResponse(c.FromStatus, c.ToStatus, c.Reason, c.At, c.By))]));
+    }
+
+    private static async Task<IResult> ListLeadsAsync(HttpContext context, LeadService service, ListCursorCodec codec)
+    {
+        var request = ListQueryParser.Parse(context.Request, LeadSpec);
+        if (request.Sort.Count > 1 || request.Sort[0].Property != "createdAt" || !request.Sort[0].Descending)
+        {
+            throw new EolentValidationException([ValidationItem.InvalidParameter("sort")]);
+        }
+
+        string? One(string name) => request.Equal.TryGetValue(name, out var values) ? Convert.ToString(values[0], CultureInfo.InvariantCulture) : null;
+        var status = One("status");
+        if (status is not null && !LeadStatuses.Settable.Contains(status) && !LeadStatuses.IsFinal(status))
+        {
+            throw new EolentValidationException([ValidationItem.InvalidParameter("filter[status]")]);
+        }
+
+        var owner = One("owner");
+        Guid? ownerId = null;
+        if (owner is not null && owner != "none")
+        {
+            ownerId = Guid.TryParse(owner, out var parsed) ? parsed : throw new EolentValidationException([ValidationItem.InvalidParameter("filter[owner]")]);
+        }
+
+        var filter = new LeadFilter(status, ownerId, owner == "none", One("source"), request.Search);
+        LeadPosition? after = null;
+        if (request.Cursor is not null)
+        {
+            var position = codec.Decode(LeadCursor, request, request.Cursor);
+            if (position is null || position.Count != 2 || !Guid.TryParse(position[1], out var id)
+                || !DateTimeOffset.TryParse(position[0], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var created))
+            {
+                throw new EolentValidationException([ValidationItem.InvalidParameter("cursor")]);
+            }
+
+            after = new LeadPosition(created, id);
+        }
+
+        int? total = request.IncludeTotal ? await service.CountAsync(filter, context.RequestAborted).ConfigureAwait(false) : null;
+        var page = await service.ListAsync(filter, request.Limit, after, context.RequestAborted).ConfigureAwait(false);
+        string? next = page.HasMore ? codec.Encode(LeadCursor, request, [MergePatch.Stamp(page.Items[^1].CreatedAt), page.Items[^1].Id.ToString()]) : null;
+        return Results.Json(new LeadListResponse([.. page.Items.Select(Show)], next, total));
+    }
+
+    private static async Task<IResult> ListOptionsAsync(string kind, HttpContext context, OptionService service)
+    {
+        var all = string.Equals(context.Request.Query["includeInactive"], "true", StringComparison.OrdinalIgnoreCase);
+        var values = await service.ListAsync(kind, all, context.RequestAborted).ConfigureAwait(false);
+        return Results.Json(new OptionListResponse([.. values.Select(Show)]));
+    }
+
+    private static async Task<IResult> CreateOptionAsync(string kind, HttpContext context, OptionService service)
+    {
+        var request = await context.Request.ReadFromJsonAsync<CreateOption>(context.RequestAborted).ConfigureAwait(false)
+            ?? throw new EolentValidationException([new ValidationItem("Eolent.Validation.Malformed")]);
+        var value = await service.CreateAsync(kind, request, context.RequestAborted).ConfigureAwait(false);
+        context.Response.SetETag(value);
+        return Results.Created($"/api/v1/crm/option-values/{value.Id}", Show(value));
+    }
+
+    private static async Task<IResult> UpdateOptionAsync(string optionId, HttpContext context, OptionService service)
+    {
+        var value = await service.GetRequiredAsync(ParseId(optionId), context.RequestAborted).ConfigureAwait(false);
+        context.Request.CheckIfMatch(value);
+        var body = await context.Request.ReadFromJsonAsync<UpdateOptionBody>(context.RequestAborted).ConfigureAwait(false)
+            ?? throw new EolentValidationException([new ValidationItem("Eolent.Validation.Malformed")]);
+        await service.UpdateAsync(value, body.Names, body.Position, body.Active, context.RequestAborted).ConfigureAwait(false);
+        context.Response.SetETag(value);
+        return Results.Ok(Show(value));
+    }
+}

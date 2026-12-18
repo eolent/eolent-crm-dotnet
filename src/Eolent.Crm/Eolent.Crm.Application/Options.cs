@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Eolent.Crm.Domain;
+using Eolent.Kernel.Audit;
+using Eolent.Kernel.Errors;
+using Eolent.Kernel.Identifiers;
+using Eolent.Kernel.Persistence;
+
+namespace Eolent.Crm.Application;
+
+/// <summary>The persistence the option lists need.</summary>
+public interface IOptionStore
+{
+    /// <summary>The values of one list, in order.</summary>
+    Task<IReadOnlyList<OptionValue>> GetAsync(string kind, CancellationToken cancellationToken);
+
+    /// <summary>One tracked value by id, or null.</summary>
+    Task<OptionValue?> FindAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Starts tracking a new value.</summary>
+    void Add(OptionValue value);
+}
+
+/// <summary>What a client sends to add a value to a list (PRD OL1).</summary>
+public sealed record CreateOption(string? Code, IReadOnlyDictionary<string, string>? Names, int? Position = null);
+
+/// <summary>The lists a tenant keeps (PRD OL1): values with a code, names by culture, an order and an active flag. A tenant starts with the defaults, installed the first time a list is read.</summary>
+public sealed class OptionService(IOptionStore store, IUnitOfWork unit, IAuditTrail audit, IIdGenerator ids, TimeProvider time)
+{
+    private const string Module = "crm";
+    private const string Entity = "Option";
+
+    /// <summary>The values of a list (the defaults are installed first when the tenant has none).</summary>
+    public async Task<IReadOnlyList<OptionValue>> ListAsync(string kind, bool includeInactive, CancellationToken cancellationToken)
+    {
+        CheckKind(kind);
+        var values = await EnsureAsync(kind, cancellationToken).ConfigureAwait(false);
+        return [.. values.Where(v => includeInactive || v.Active)];
+    }
+
+    /// <summary>Adds a value to a list.</summary>
+    public async Task<OptionValue> CreateAsync(string kind, CreateOption request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        CheckKind(kind);
+        var code = request.Code?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(code) || code.Length > 50 || !code.All(static c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-'))
+        {
+            throw new EolentValidationException([ValidationItem.Invalid("code")]);
+        }
+
+        var existing = await EnsureAsync(kind, cancellationToken).ConfigureAwait(false);
+        if (existing.Any(v => v.Code == code))
+        {
+            throw EolentException.Of(CrmErrors.OptionCodeTaken, 409, ("code", code));
+        }
+
+        var now = time.GetUtcNow();
+        var value = new OptionValue
+        {
+            Id = ids.NewId(),
+            Kind = kind,
+            Code = code,
+            Names = NamesJson(request.Names, code),
+            Position = request.Position ?? (existing.Count == 0 ? 0 : existing.Max(static v => v.Position) + 1),
+            Active = true,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        store.Add(value);
+        audit.RecordAction(Module, Entity, value.Id.ToString(), "create");
+        await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return value;
+    }
+
+    /// <summary>One value by id, or a not found error.</summary>
+    public async Task<OptionValue> GetRequiredAsync(Guid id, CancellationToken cancellationToken)
+        => await store.FindAsync(id, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound();
+
+    /// <summary>Changes the names, the position or the active flag of a value (the code never changes). A value in use is deactivated, never removed.</summary>
+    public async Task UpdateAsync(OptionValue value, IReadOnlyDictionary<string, string>? names, int? position, bool? active, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (names is not null)
+        {
+            value.Names = NamesJson(names, value.Code);
+        }
+
+        if (position is { } p)
+        {
+            value.Position = p;
+        }
+
+        if (active is { } a)
+        {
+            value.Active = a;
+        }
+
+        value.UpdatedAt = time.GetUtcNow();
+        audit.RecordAction(Module, Entity, value.Id.ToString(), "update");
+        await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Checks that the code is an active value of the list and returns it normalised; null stays null.</summary>
+    public async Task<string?> RequireActiveAsync(string kind, string? code, string path, CancellationToken cancellationToken)
+    {
+        if (code is null)
+        {
+            return null;
+        }
+
+        var values = await EnsureAsync(kind, cancellationToken).ConfigureAwait(false);
+        var found = values.FirstOrDefault(v => v.Active && string.Equals(v.Code, code.Trim(), StringComparison.OrdinalIgnoreCase));
+        return found?.Code ?? throw new EolentValidationException([new ValidationItem(CrmErrors.OptionUnknown, path, null, new Dictionary<string, object?> { ["kind"] = kind })]);
+    }
+
+    /// <summary>The names of a value as the API shows them.</summary>
+    public static IReadOnlyDictionary<string, string> NamesOf(OptionValue value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(value.Names) ?? [];
+    }
+
+    private static void CheckKind(string kind)
+    {
+        if (!OptionKinds.All.Contains(kind))
+        {
+            throw EolentException.NotFound();
+        }
+    }
+
+    private static string NamesJson(IReadOnlyDictionary<string, string>? names, string code)
+    {
+        var clean = (names ?? new Dictionary<string, string>()).Where(static n => !string.IsNullOrWhiteSpace(n.Value)).ToDictionary(static n => n.Key, static n => n.Value.Trim().Length > 100 ? n.Value.Trim()[..100] : n.Value.Trim());
+        if (clean.Count == 0)
+        {
+            clean["en"] = Titled(code);
+        }
+
+        return JsonSerializer.Serialize(clean);
+    }
+
+    private static string Titled(string code) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(code.Replace('-', ' '));
+
+    // The tenant's list, with the defaults installed the first time (committed with the use case that asked).
+    private async Task<IReadOnlyList<OptionValue>> EnsureAsync(string kind, CancellationToken cancellationToken)
+    {
+        var values = await store.GetAsync(kind, cancellationToken).ConfigureAwait(false);
+        if (values.Count > 0)
+        {
+            return values;
+        }
+
+        var now = time.GetUtcNow();
+        var created = new List<OptionValue>();
+        var position = 0;
+        foreach (var code in OptionKinds.Defaults(kind))
+        {
+            var value = new OptionValue { Id = ids.NewId(), Kind = kind, Code = code, Names = NamesJson(null, code), Position = position++, CreatedAt = now, UpdatedAt = now };
+            store.Add(value);
+            created.Add(value);
+        }
+
+        try
+        {
+            await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (UniqueViolationException)
+        {
+            // Another first read installed the defaults at the same moment: the caller repeats the request and finds them.
+            throw EolentException.Of(CrmErrors.Conflict, 409);
+        }
+
+        return created;
+    }
+}

@@ -1,0 +1,404 @@
+{
+  "manifestVersion": "0.2",
+  "name": "crm",
+  "version": "0.2.0-alpha.13",
+  "displayName": "CRM",
+  "description": "Leads, the lifecycle of people and companies, opportunities, activities and e-mail on top of Parties: a CRM that other modules and the customer's own product can feed (PRD docs/prd/crm.md in the hub).",
+  "dependencies": [
+    {
+      "name": "identity",
+      "versionRange": ">=0.2.0-alpha.1 <0.3.0"
+    },
+    {
+      "name": "mail",
+      "versionRange": ">=0.2.0-alpha.1 <0.3.0",
+      "optional": true
+    }
+  ],
+  "permissions": [
+    {
+      "name": "Crm.Leads",
+      "displayName": "Leads"
+    },
+    {
+      "name": "Crm.Leads.Read",
+      "displayName": "Read leads",
+      "parent": "Crm.Leads"
+    },
+    {
+      "name": "Crm.Leads.Create",
+      "displayName": "Create leads",
+      "parent": "Crm.Leads"
+    },
+    {
+      "name": "Crm.Leads.Update",
+      "displayName": "Change leads",
+      "parent": "Crm.Leads"
+    },
+    {
+      "name": "Crm.Leads.Convert",
+      "displayName": "Convert leads",
+      "parent": "Crm.Leads"
+    },
+    {
+      "name": "Crm.Leads.Merge",
+      "displayName": "Merge leads",
+      "parent": "Crm.Leads"
+    },
+    {
+      "name": "Crm.Leads.Import",
+      "displayName": "Import leads",
+      "parent": "Crm.Leads"
+    },
+    {
+      "name": "Crm.Leads.Capture",
+      "displayName": "Capture leads through the signed endpoint",
+      "parent": "Crm.Leads"
+    },
+    {
+      "name": "Crm.Profiles",
+      "displayName": "Profiles"
+    },
+    {
+      "name": "Crm.Profiles.Read",
+      "displayName": "Read profiles",
+      "parent": "Crm.Profiles"
+    },
+    {
+      "name": "Crm.Profiles.Update",
+      "displayName": "Change profiles",
+      "parent": "Crm.Profiles"
+    },
+    {
+      "name": "Crm.Activities",
+      "displayName": "Activities"
+    },
+    {
+      "name": "Crm.Activities.Read",
+      "displayName": "Read activities",
+      "parent": "Crm.Activities"
+    },
+    {
+      "name": "Crm.Activities.Create",
+      "displayName": "Create activities",
+      "parent": "Crm.Activities"
+    },
+    {
+      "name": "Crm.Activities.Update",
+      "displayName": "Change activities",
+      "parent": "Crm.Activities"
+    },
+    {
+      "name": "Crm.Activities.Delete",
+      "displayName": "Delete any activity",
+      "parent": "Crm.Activities"
+    },
+    {
+      "name": "Crm.Opportunities",
+      "displayName": "Opportunities"
+    },
+    {
+      "name": "Crm.Opportunities.Read",
+      "displayName": "Read opportunities",
+      "parent": "Crm.Opportunities"
+    },
+    {
+      "name": "Crm.Opportunities.Create",
+      "displayName": "Create opportunities",
+      "parent": "Crm.Opportunities"
+    },
+    {
+      "name": "Crm.Opportunities.Update",
+      "displayName": "Change opportunities",
+      "parent": "Crm.Opportunities"
+    },
+    {
+      "name": "Crm.Opportunities.Reopen",
+      "displayName": "Reopen closed opportunities",
+      "parent": "Crm.Opportunities"
+    },
+    {
+      "name": "Crm.Pipelines",
+      "displayName": "Pipelines"
+    },
+    {
+      "name": "Crm.Pipelines.Manage",
+      "displayName": "Manage pipelines and stages",
+      "parent": "Crm.Pipelines"
+    },
+    {
+      "name": "Crm.Options",
+      "displayName": "Option lists"
+    },
+    {
+      "name": "Crm.Options.Manage",
+      "displayName": "Manage the option lists",
+      "parent": "Crm.Options"
+    },
+    {
+      "name": "Crm.Email",
+      "displayName": "E-mail"
+    },
+    {
+      "name": "Crm.Email.Send",
+      "displayName": "Send messages",
+      "parent": "Crm.Email"
+    },
+    {
+      "name": "Crm.Email.Read",
+      "displayName": "Read logged messages",
+      "parent": "Crm.Email"
+    },
+    {
+      "name": "Crm.Email.Templates",
+      "displayName": "E-mail templates",
+      "parent": "Crm.Email"
+    },
+    {
+      "name": "Crm.Email.Templates.Manage",
+      "displayName": "Manage e-mail templates",
+      "parent": "Crm.Email.Templates"
+    },
+    {
+      "name": "Crm.Mailboxes",
+      "displayName": "Mailboxes"
+    },
+    {
+      "name": "Crm.Mailboxes.Manage",
+      "displayName": "Manage mailboxes and the logging address",
+      "parent": "Crm.Mailboxes"
+    },
+    {
+      "name": "Crm.Signals",
+      "displayName": "Signals"
+    },
+    {
+      "name": "Crm.Signals.Record",
+      "displayName": "Record signals",
+      "parent": "Crm.Signals"
+    },
+    {
+      "name": "Crm.Signals.Read",
+      "displayName": "Read signal data",
+      "parent": "Crm.Signals"
+    },
+    {
+      "name": "Crm.Rules",
+      "displayName": "Rules"
+    },
+    {
+      "name": "Crm.Rules.Manage",
+      "displayName": "Manage rules",
+      "parent": "Crm.Rules"
+    },
+    {
+      "name": "Crm.Consent",
+      "displayName": "Consent"
+    },
+    {
+      "name": "Crm.Consent.Read",
+      "displayName": "Read consent records and the suppression list",
+      "parent": "Crm.Consent"
+    },
+    {
+      "name": "Crm.Consent.Manage",
+      "displayName": "Manage consent and the suppression list",
+      "parent": "Crm.Consent"
+    },
+    {
+      "name": "Crm.Reports",
+      "displayName": "Reports"
+    },
+    {
+      "name": "Crm.Reports.Read",
+      "displayName": "Read reports",
+      "parent": "Crm.Reports"
+    },
+    {
+      "name": "Crm.Erase",
+      "displayName": "Erase personal data"
+    }
+  ],
+  "settings": [],
+  "entities": [
+    {
+      "name": "Lead",
+      "description": "A person, and as text a company, that the team does not yet know well.",
+      "tenancy": "tenantScoped",
+      "auditing": true,
+      "sensitiveProperties": [
+        "name",
+        "email",
+        "phone",
+        "note",
+        "companyName"
+      ]
+    },
+    {
+      "name": "Option",
+      "description": "A value of one of the five lists a tenant keeps.",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    }
+  ],
+  "events": [
+    {
+      "name": "crm.lead.created",
+      "direction": "publishes",
+      "entity": "Lead",
+      "description": "A lead was created."
+    },
+    {
+      "name": "crm.lead.updated",
+      "direction": "publishes",
+      "entity": "Lead",
+      "description": "The facts or the owner of a lead were changed."
+    },
+    {
+      "name": "crm.lead.status-changed",
+      "direction": "publishes",
+      "entity": "Lead",
+      "description": "A lead moved to another status."
+    }
+  ],
+  "jobs": [],
+  "errors": [
+    {
+      "code": "Crm.Leads.Duplicate",
+      "status": 409,
+      "description": "An open lead has this e-mail address.",
+      "arguments": [
+        "existingId"
+      ]
+    },
+    {
+      "code": "Crm.Leads.StatusInvalid",
+      "status": 422,
+      "description": "The lead cannot move to that status.",
+      "arguments": [
+        "from",
+        "to"
+      ]
+    },
+    {
+      "code": "Crm.Leads.Final",
+      "status": 409,
+      "description": "The lead is converted or merged and never changes."
+    },
+    {
+      "code": "Crm.Options.Unknown",
+      "status": 400,
+      "description": "The value is not an active value of the list.",
+      "arguments": [
+        "kind"
+      ]
+    },
+    {
+      "code": "Crm.Options.CodeTaken",
+      "status": 409,
+      "description": "The code is already used in the list.",
+      "arguments": [
+        "code"
+      ]
+    },
+    {
+      "code": "Crm.Owner.Invalid",
+      "status": 400,
+      "description": "The owner is not an active user."
+    },
+    {
+      "code": "Crm.Request.Conflict",
+      "status": 409,
+      "description": "Someone else changed the same data at the same moment; repeat the request."
+    }
+  ],
+  "operations": [
+    {
+      "operationId": "crmLeadsList",
+      "method": "GET",
+      "path": "/api/v1/crm/leads",
+      "description": "The leads that are not converted or merged, newest first; filter[status], filter[owner] (a user id, or none for the unassigned ones), filter[source]; q searches name, e-mail and company name.",
+      "permission": "Crm.Leads.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
+      "operationId": "crmLeadsCreate",
+      "method": "POST",
+      "path": "/api/v1/crm/leads",
+      "description": "Create a lead: a name or an e-mail is required. An address that an open lead already has is refused with 409 and the id of that lead.",
+      "permission": "Crm.Leads.Create",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
+      "operationId": "crmLeadsGet",
+      "method": "GET",
+      "path": "/api/v1/crm/leads/{leadId}",
+      "description": "One lead.",
+      "permission": "Crm.Leads.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
+      "operationId": "crmLeadsUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/crm/leads/{leadId}",
+      "description": "Change a lead (JSON Merge Patch); a converted or merged lead is final and is refused with 409.",
+      "permission": "Crm.Leads.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
+      "operationId": "crmLeadsSetStatus",
+      "method": "POST",
+      "path": "/api/v1/crm/leads/{leadId}/actions/set-status",
+      "description": "Move a lead between new, working, nurture, qualified and disqualified; disqualified needs a reason from the tenant's list and goes back to working only.",
+      "permission": "Crm.Leads.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
+      "operationId": "crmLeadsHistory",
+      "method": "GET",
+      "path": "/api/v1/crm/leads/{leadId}/history",
+      "description": "The status changes of a lead, oldest first.",
+      "permission": "Crm.Leads.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
+      "operationId": "crmOptionsUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/crm/option-values/{optionId}",
+      "description": "Change the names, the position or the active flag of a value; a value in use is deactivated, never removed.",
+      "permission": "Crm.Options.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Option"
+    },
+    {
+      "operationId": "crmOptionsList",
+      "method": "GET",
+      "path": "/api/v1/crm/options/{kind}",
+      "description": "The values of one list (lifecycle-stage, lead-source, disqualify-reason, lost-reason, signal-kind): the active ones, or every one with includeInactive=true.",
+      "tenancy": "tenantScoped",
+      "entity": "Option"
+    },
+    {
+      "operationId": "crmOptionsCreate",
+      "method": "POST",
+      "path": "/api/v1/crm/options/{kind}",
+      "description": "Add a value to a list; the code is unique within the list.",
+      "permission": "Crm.Options.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Option"
+    }
+  ],
+  "localization": {
+    "defaultCulture": "en",
+    "resources": [
+      "i18n/en.json",
+      "i18n/cs.json"
+    ]
+  }
+}

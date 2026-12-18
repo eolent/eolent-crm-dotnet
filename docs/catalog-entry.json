@@ -1,0 +1,37 @@
+{
+  "name": "crm",
+  "displayName": "CRM",
+  "summary": "Leads, a lifecycle stage for every person and company, opportunities in pipelines, activities and e-mail, on top of Parties: fed by your own product and other modules, complete for a sales team.",
+  "keywords": [
+    "crm",
+    "leads",
+    "sales",
+    "pipeline",
+    "opportunity",
+    "contacts",
+    "customers",
+    "lifecycle",
+    "e-mail"
+  ],
+  "contract": {
+    "prd": "docs/prd/crm.md",
+    "erd": "docs/erd/crm.md"
+  },
+  "licence": "Apache-2.0",
+  "settings": [],
+  "implementations": {
+    "dotnet": {
+      "repository": "https://github.com/eolent/eolent-crm-dotnet",
+      "package": "Eolent.Crm",
+      "kernel": ">=VERSION <NEXT_MINOR",
+      "module": "Eolent.Crm.Api.CrmModule",
+      "endpoints": "MapEolentCrm"
+    },
+    "react": {
+      "repository": "https://github.com/eolent/eolent-crm-react",
+      "package": "@eolent/crm",
+      "kernel": ">=VERSION <NEXT_MINOR",
+      "module": "crmModule"
+    }
+  }
+}

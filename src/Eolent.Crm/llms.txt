@@ -1,0 +1,8 @@
+# Eolent.Crm
+
+The CRM add-on of Eolent: leads, option lists and, step by step, profiles, opportunities, activities, mail, conversion into Parties, signals, rules and consent.
+
+- Register: modules.AddModule(new CrmModule()); app.MapEolentCrm(); needs the identity module (mail is optional).
+- Other modules create leads through ICrm.CreateLeadAsync (package Eolent.Crm.Contracts).
+- API: /api/v1/crm/leads, /api/v1/crm/options/{kind}; every change needs If-Match, every creation an Idempotency-Key.
+- Specification: docs/prd/crm.md and docs/erd/crm.md in https://github.com/eolent/eolent.

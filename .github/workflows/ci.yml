@@ -1,0 +1,133 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # TEMPORARY (docs/before-release.md): the commit of eolent/eolent-dotnet that the kernel is packed from.
+  KERNEL_REF: 731a00c121c4f12b2b8e6561b0682d7ec9032d19  # TEMPORARY: a main commit with the mail contract (ADR 0032) and inbound mail (ADR 0035)
+
+concurrency:
+  # A new push to a pull request cancels the run of the commit it replaces; runs on main are never cancelled.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      # TEMPORARY (docs/before-release.md): the kernel from source.
+      - uses: ./.github/actions/kernel-from-source
+        with:
+          ref: ${{ env.KERNEL_REF }}
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      # The module's tests and the architecture rules. Tests marked [Trait("Category", "Database")] need a real database and run in the data jobs below.
+      - run: dotnet test --no-build -c Release --filter "Category!=Database"
+      - name: Pack (proves every source project packs)
+        run: dotnet pack --no-build -c Release -o artifacts
+      - name: Check the packages (metadata, readme, icon, licence, symbols, prefix)
+        run: python3 build/check-packages.py artifacts
+      - name: The module manifest has the version of the packages
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n 1)
+          manifest=$(python3 -c 'import json; print(json.load(open("src/Eolent.Crm/Eolent.Crm.Api/module.json"))["version"])')
+          [[ "$version" == "$manifest" ]] || { echo "module.json has version $manifest, the packages $version: they must be equal (hub ADR 0004)."; exit 1; }
+      - name: The release gate refuses what it should
+        run: build/check-release-version.sh --self-test
+
+  # Formatting (CONTRIBUTING.md): the code is laid out as `dotnet format` lays it out, by the rules in .editorconfig (the same as in eolent-dotnet). The build already fails on
+  # the code-style and naming rules (EnforceCodeStyleInBuild); this job also checks whitespace, line breaks and the order of usings. Fix a failure with `dotnet format`.
+  format:
+    name: format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      # TEMPORARY (docs/before-release.md): the kernel from source.
+      - uses: ./.github/actions/kernel-from-source
+        with:
+          ref: ${{ env.KERNEL_REF }}
+      - run: dotnet restore
+      - name: Whitespace and usings
+        run: dotnet format whitespace Eolent.Crm.sln --no-restore --verify-no-changes
+      - name: Code style and naming
+        run: dotnet format style Eolent.Crm.sln --no-restore --verify-no-changes
+
+  data:
+    name: data (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [postgresql, sqlserver]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      # TEMPORARY (docs/before-release.md): the kernel from source.
+      - uses: ./.github/actions/kernel-from-source
+        with:
+          ref: ${{ env.KERNEL_REF }}
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      - name: The data contract on a real ${{ matrix.database }} (Docker, Testcontainers)
+        run: dotnet test --no-build -c Release --filter "Database=${{ matrix.database }}"
+
+  licences:
+    name: licences
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      # TEMPORARY (docs/before-release.md): the kernel from source.
+      - uses: ./.github/actions/kernel-from-source
+        with:
+          ref: ${{ env.KERNEL_REF }}
+      - run: dotnet tool restore
+      - run: dotnet restore
+      - name: Check dependency licences against ADR 0005
+        run: >
+          dotnet nuget-license
+          -i Eolent.Crm.sln
+          -t
+          -a allowed-licenses.json
+          -mapping license-url-mappings.json
+          -override license-overrides.json
+          -ignore license-ignored-packages.json
+          -o Table
+
+  # Every requirement of the module's PRD has a test that names it (hub docs/prd/README.md), except those a later step of the plan builds; they are listed and shrink with each step.
+  # The hub commit is pinned, so a change of the PRD reaches this check as a deliberate update of HUB_REF.
+  requirements:
+    name: requirements have tests
+    runs-on: ubuntu-latest
+    env:
+      HUB_REF: 84373180a041e6e2d504b6ca7987627e21674552
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: eolent/eolent
+          ref: ${{ env.HUB_REF }}
+          path: hub
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: "CRM (the allowed list is what the plan has not built yet)"
+        run: node hub/scripts/requirements-check.mjs hub/docs/prd/crm.md tests/Eolent.Crm.Tests tests/Shared/CrmContract --module crm --fail-on-missing --allow-missing L3,L5,P1,P2,P3,P4,P5,A1,A2,A3,A4,A5,A6,O1,O2,O3,O4,O5,O6,E1,E2,E3,E4,E5,E6,E7,E8,S1,S2,S3,S4,RL1,RL2,RL3,RL4,RL5,RL6,RL7,C1,C2,C3,C4,C5,I1,I2,I3,Q1,Q2,Q3,Q4,Q5,Q6,Q7,D1,D2,D3,D4,AU1,AU2,X2,X3,K1,K2,K3,K4
