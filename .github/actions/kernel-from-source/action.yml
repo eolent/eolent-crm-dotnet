@@ -6,6 +6,9 @@ inputs:
   ref:
     description: The commit of eolent/eolent-dotnet to pack.
     required: true
+  parties-ref:
+    description: The commit of eolent/eolent-parties-dotnet to pack (IPartyWriter is not released yet).
+    required: true
 runs:
   using: composite
   steps:
@@ -17,3 +20,11 @@ runs:
     - name: Pack the kernel into build/kernel-feed
       shell: bash
       run: build/kernel-from-source.sh kernel-src
+    - uses: actions/checkout@v7
+      with:
+        repository: eolent/eolent-parties-dotnet
+        ref: ${{ inputs.parties-ref }}
+        path: parties-src
+    - name: Pack Parties into build/kernel-feed
+      shell: bash
+      run: build/parties-from-source.sh parties-src

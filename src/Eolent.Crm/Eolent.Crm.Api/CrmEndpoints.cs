@@ -133,6 +133,7 @@ public static class CrmEndpoints
             .RequiresIfMatch()
             .EmitsETag()
             .Produces<OptionResponse>(StatusCodes.Status200OK);
+        OpportunityEndpoints.Map(endpoints);
         return endpoints;
     }
 

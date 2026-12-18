@@ -10,6 +10,10 @@
       "versionRange": ">=0.2.0-alpha.1 <0.3.0"
     },
     {
+      "name": "parties",
+      "versionRange": ">=0.2.0-alpha.1 <0.3.0"
+    },
+    {
       "name": "mail",
       "versionRange": ">=0.2.0-alpha.1 <0.3.0",
       "optional": true
@@ -239,6 +243,24 @@
       "description": "A value of one of the five lists a tenant keeps.",
       "tenancy": "tenantScoped",
       "auditing": true
+    },
+    {
+      "name": "Pipeline",
+      "description": "A sequence of stages that opportunities move through.",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    },
+    {
+      "name": "PipelineStage",
+      "description": "A stage of a pipeline: a name, a kind and a default probability.",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    },
+    {
+      "name": "Opportunity",
+      "description": "A deal with a company and/or a person, in a stage of a pipeline.",
+      "tenancy": "tenantScoped",
+      "auditing": true
     }
   ],
   "events": [
@@ -259,6 +281,24 @@
       "direction": "publishes",
       "entity": "Lead",
       "description": "A lead moved to another status."
+    },
+    {
+      "name": "crm.opportunity.created",
+      "direction": "publishes",
+      "entity": "Opportunity",
+      "description": "An opportunity was created."
+    },
+    {
+      "name": "crm.opportunity.updated",
+      "direction": "publishes",
+      "entity": "Opportunity",
+      "description": "The facts, contacts or documents of an opportunity were changed."
+    },
+    {
+      "name": "crm.opportunity.stage-changed",
+      "direction": "publishes",
+      "entity": "Opportunity",
+      "description": "An opportunity moved to another stage."
     }
   ],
   "jobs": [],
@@ -310,6 +350,52 @@
       "code": "Crm.Request.Conflict",
       "status": 409,
       "description": "Someone else changed the same data at the same moment; repeat the request."
+    },
+    {
+      "code": "Crm.Opportunities.PartyInvalid",
+      "status": 400,
+      "description": "A company or person is not an active record of Parties."
+    },
+    {
+      "code": "Crm.Opportunities.StageInvalid",
+      "status": 422,
+      "description": "The stage is not an open stage of the pipeline, or not another stage of the opportunity's pipeline."
+    },
+    {
+      "code": "Crm.Opportunities.ReopenForbidden",
+      "status": 403,
+      "description": "Leaving a won or lost stage needs the permission to reopen."
+    },
+    {
+      "code": "Crm.Opportunities.Closed",
+      "status": 409,
+      "description": "A closed opportunity's probability does not change."
+    },
+    {
+      "code": "Crm.Pipelines.NameTaken",
+      "status": 409,
+      "description": "The pipeline name is taken.",
+      "arguments": [
+        "name"
+      ]
+    },
+    {
+      "code": "Crm.Pipelines.Kinds",
+      "status": 422,
+      "description": "A pipeline needs a stage of each kind: open, won and lost."
+    },
+    {
+      "code": "Crm.Stages.NameTaken",
+      "status": 409,
+      "description": "The stage name is taken in the pipeline.",
+      "arguments": [
+        "name"
+      ]
+    },
+    {
+      "code": "Crm.Stages.InUse",
+      "status": 409,
+      "description": "Opportunities are in the stage, so its kind cannot change."
     }
   ],
   "operations": [
@@ -368,6 +454,78 @@
       "entity": "Lead"
     },
     {
+      "operationId": "crmOpportunitiesList",
+      "method": "GET",
+      "path": "/api/v1/crm/opportunities",
+      "description": "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person]; q searches the name.",
+      "permission": "Crm.Opportunities.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Opportunity"
+    },
+    {
+      "operationId": "crmOpportunitiesCreate",
+      "method": "POST",
+      "path": "/api/v1/crm/opportunities",
+      "description": "Create an opportunity for a company and/or a person (active records of Parties). Without a pipeline and stage it starts in the first open stage of the first active pipeline; a value needs a currency.",
+      "permission": "Crm.Opportunities.Create",
+      "tenancy": "tenantScoped",
+      "entity": "Opportunity"
+    },
+    {
+      "operationId": "crmOpportunitiesGet",
+      "method": "GET",
+      "path": "/api/v1/crm/opportunities/{opportunityId}",
+      "description": "One opportunity with its further contacts and related documents.",
+      "permission": "Crm.Opportunities.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Opportunity"
+    },
+    {
+      "operationId": "crmOpportunitiesUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/crm/opportunities/{opportunityId}",
+      "description": "Change an opportunity (JSON Merge Patch); the probability changes only while it is open.",
+      "permission": "Crm.Opportunities.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Opportunity"
+    },
+    {
+      "operationId": "crmOpportunitiesSetStage",
+      "method": "POST",
+      "path": "/api/v1/crm/opportunities/{opportunityId}/actions/set-stage",
+      "description": "Move an opportunity to another stage of its pipeline. A lost stage needs a lostReason; a won stage sets the close time; leaving a won or lost stage needs Crm.Opportunities.Reopen and clears the close time and the reason.",
+      "permission": "Crm.Opportunities.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Opportunity"
+    },
+    {
+      "operationId": "crmOpportunitiesSetContacts",
+      "method": "PUT",
+      "path": "/api/v1/crm/opportunities/{opportunityId}/contacts",
+      "description": "Replace the further contacts (active Parties people, at most 20).",
+      "permission": "Crm.Opportunities.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Opportunity"
+    },
+    {
+      "operationId": "crmOpportunitiesSetDocuments",
+      "method": "PUT",
+      "path": "/api/v1/crm/opportunities/{opportunityId}/documents",
+      "description": "Replace the related documents of other modules (module, entity type, entity id and a title; at most 20).",
+      "permission": "Crm.Opportunities.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Opportunity"
+    },
+    {
+      "operationId": "crmOpportunitiesHistory",
+      "method": "GET",
+      "path": "/api/v1/crm/opportunities/{opportunityId}/history",
+      "description": "The stage changes of an opportunity, oldest first, each with the value at that time.",
+      "permission": "Crm.Opportunities.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Opportunity"
+    },
+    {
       "operationId": "crmOptionsUpdate",
       "method": "PATCH",
       "path": "/api/v1/crm/option-values/{optionId}",
@@ -392,6 +550,51 @@
       "permission": "Crm.Options.Manage",
       "tenancy": "tenantScoped",
       "entity": "Option"
+    },
+    {
+      "operationId": "crmPipelineStagesUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/crm/pipeline-stages/{stageId}",
+      "description": "Rename a stage or change its probability, kind or position; the kind cannot change while opportunities are in the stage, and a pipeline keeps a stage of each kind.",
+      "permission": "Crm.Pipelines.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Pipeline"
+    },
+    {
+      "operationId": "crmPipelinesList",
+      "method": "GET",
+      "path": "/api/v1/crm/pipelines",
+      "description": "The pipelines with their stages: the active ones, or every one with includeInactive=true. A tenant starts with the pipeline sales.",
+      "permission": "Crm.Opportunities.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Pipeline"
+    },
+    {
+      "operationId": "crmPipelinesCreate",
+      "method": "POST",
+      "path": "/api/v1/crm/pipelines",
+      "description": "Create a pipeline with its stages in order; it needs at least one open, one won and one lost stage.",
+      "permission": "Crm.Pipelines.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Pipeline"
+    },
+    {
+      "operationId": "crmPipelinesUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/crm/pipelines/{pipelineId}",
+      "description": "Rename a pipeline or turn it on or off; a pipeline is never deleted.",
+      "permission": "Crm.Pipelines.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Pipeline"
+    },
+    {
+      "operationId": "crmPipelineStagesCreate",
+      "method": "POST",
+      "path": "/api/v1/crm/pipelines/{pipelineId}/stages",
+      "description": "Add a stage at the end of a pipeline.",
+      "permission": "Crm.Pipelines.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Pipeline"
     }
   ],
   "localization": {

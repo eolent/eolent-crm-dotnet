@@ -15,4 +15,6 @@ This repository builds against the kernel **from source** because the kernel rel
 9. The React package `@eolent/crm` has the same switch in its repository (`docs/before-release.md` there).
 10. Add `docs/catalog-entry.json` to the `modules` of the hub's `modules/catalog.json` (replace `VERSION` and `NEXT_MINOR`; the catalog test checks it), and set `HUB_REF` of the requirements job to the hub commit that has the PRD.
 
+11. **Parties** is packed from source too (`IPartyWriter` is not in a release yet): once the Parties release that has it is on nuget.org, set `EolentPartiesVersion` in `Directory.Packages.props` to it, delete `EolentPartiesKernelVersion`, `build/parties-from-source.sh`, the `parties-ref` input and step of `.github/actions/kernel-from-source/` and `PARTIES_REF` in `ci.yml`, and set the `parties` `versionRange` of `module.json`.
+
 Until then `KERNEL_REF` in `ci.yml` names the commit of `eolent-dotnet` the kernel is packed from.

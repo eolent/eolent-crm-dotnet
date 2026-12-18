@@ -9,6 +9,7 @@
     <PackageReference Include="Eolent.Kernel" />
     <PackageReference Include="Eolent.Kernel.Validation" />
     <PackageReference Include="Eolent.Identity.Contracts" />
+    <PackageReference Include="Eolent.Parties.Contracts" />
     <ProjectReference Include="..\Eolent.Crm.Contracts\Eolent.Crm.Contracts.csproj" />
     <ProjectReference Include="..\Eolent.Crm.Domain\Eolent.Crm.Domain.csproj" />
   </ItemGroup>

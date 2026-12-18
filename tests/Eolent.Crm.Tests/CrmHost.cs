@@ -88,13 +88,14 @@ public sealed class CrmHost : IAsyncDisposable
             .AddModule(new Eolent.Audit.Api.AuditModule())
             .AddModule(new Eolent.Identity.Api.IdentityModule())
             .AddModule(new Eolent.Settings.Api.SettingsModule())
+            .AddModule(new Eolent.Parties.Api.PartiesModule())
             .AddModule(new CrmModule()));
         builder.Services.AddEolentTenancy();
         builder.Services.AddSingleton<ITenantDirectory>(new Tenants());
         builder.Services.AddEolentAuthorization();
         var grants = new InMemoryGrantStore();
-        grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Options", "Crm.Options.Manage");
-        grants.Set(Bob, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read");
+        grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage");
+        grants.Set(Bob, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update");
         grants.Set(Carol, ConformanceFixture.TenantA, false);
         grants.Set(Robot, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Create");
         builder.Services.AddSingleton<IGrantStore>(grants);
@@ -125,6 +126,18 @@ public sealed class CrmHost : IAsyncDisposable
         });
         _app.StartAsync().GetAwaiter().GetResult();
     }
+
+    /// <summary>Runs work with the services of the host in the test tenant, as a user would (for example to create Parties records).</summary>
+    public async Task<T> InScopeAsync<T>(Func<IServiceProvider, Task<T>> work)
+    {
+        using var tenant = AmbientTenantContext.Use(ConformanceFixture.TenantA);
+        await using var scope = _app.Services.CreateAsyncScope();
+        return await work(scope.ServiceProvider);
+    }
+
+    public Task<Guid> CreateCompanyAsync(string name) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreateCompanyAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewCompany(name, "legalEntity"), CancellationToken.None)).Id);
+
+    public Task<Guid> CreatePersonAsync(string first, string last) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson(first, last), CancellationToken.None)).Id);
 
     public HttpClient Client(Guid subject, Guid? onBehalfOf = null)
     {
