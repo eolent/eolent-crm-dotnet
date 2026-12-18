@@ -433,6 +433,55 @@ public sealed class EfEmailStore(EolentDbContext context) : IEmailStore
         => await context.Set<EmailParticipant>().AsNoTracking().Where(p => p.MessageId == messageId).OrderBy(static p => p.Role).ThenBy(static p => p.AddressKey).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<(Guid Id, string Key, Guid? OwnerId)>> FindLeadsByEmailKeysAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
+    {
+        var found = await context.Set<Lead>().AsNoTracking().Where(l => l.EmailKey != null && keys.Contains(l.EmailKey) && l.Status != LeadStatuses.Merged && l.Status != LeadStatuses.Converted).Select(static l => new { l.Id, l.EmailKey, l.OwnerId }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. found.Select(static l => (l.Id, l.EmailKey!, l.OwnerId))];
+    }
+
+    /// <inheritdoc />
+    public async Task<Guid?> FindThreadAsync(IReadOnlyCollection<string> messageIds, CancellationToken cancellationToken)
+        => await context.Set<EmailMessage>().AsNoTracking().Where(m => messageIds.Contains(m.MessageId)).OrderBy(static m => m.SentAt).Select(static m => (Guid?)m.ThreadId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public Task<bool> MessageExistsAsync(string messageId, CancellationToken cancellationToken) => context.Set<EmailMessage>().AnyAsync(m => m.MessageId == messageId, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<(IReadOnlyList<EmailMessage> Items, bool HasMore)> ListPendingAsync(int limit, ActivityPosition? after, CancellationToken cancellationToken)
+    {
+        var items = context.Set<EmailMessage>().AsNoTracking().Where(static m => m.ReviewState == "pending");
+        if (after is not null)
+        {
+            var (at, id) = (after.At, after.Id);
+            items = items.Where(m => m.SentAt < at || (m.SentAt == at && m.Id.CompareTo(id) < 0));
+        }
+
+        var page = await items.OrderByDescending(static m => m.SentAt).ThenByDescending(static m => m.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return (page.Take(limit).ToList(), page.Count > limit);
+    }
+
+    /// <inheritdoc />
+    public Task<EmailMessage?> GetTrackedMessageAsync(Guid id, CancellationToken cancellationToken) => context.Set<EmailMessage>().SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<EmailMessage>> GetExpiredPendingAsync(DateTimeOffset cutoff, int max, CancellationToken cancellationToken)
+        => await context.Set<EmailMessage>().Where(m => (m.ReviewState == "pending" || m.ReviewState == "ignored") && m.SentAt < cutoff).OrderBy(static m => m.SentAt).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<EmailMessage>> GetThreadAsync(Guid threadId, CancellationToken cancellationToken)
+        => await context.Set<EmailMessage>().AsNoTracking().Where(m => m.ThreadId == threadId).OrderBy(static m => m.SentAt).ThenBy(static m => m.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<EmailParticipant>> GetTrackedParticipantsAsync(Guid messageId, CancellationToken cancellationToken)
+        => await context.Set<EmailParticipant>().Where(p => p.MessageId == messageId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public void Remove(EmailMessage message) => context.Set<EmailMessage>().Remove(message);
+
+    /// <inheritdoc />
+    public void Remove(EmailParticipant participant) => context.Set<EmailParticipant>().Remove(participant);
+
+    /// <inheritdoc />
     public void Add(EmailTemplate emailTemplate) => context.Set<EmailTemplate>().Add(emailTemplate);
 
     /// <inheritdoc />

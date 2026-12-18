@@ -14,6 +14,10 @@
       "versionRange": ">=0.2.0-alpha.1 <0.3.0"
     },
     {
+      "name": "settings",
+      "versionRange": ">=0.2.0-alpha.1 <0.3.0"
+    },
+    {
       "name": "jobs",
       "versionRange": ">=0.2.0-alpha.1 <0.3.0"
     },
@@ -234,9 +238,39 @@
       "name": "Crm.Reminders.Run",
       "displayName": "Start the reminder run",
       "parent": "Crm.Reminders"
+    },
+    {
+      "name": "Crm.Mail",
+      "displayName": "Mail logging"
+    },
+    {
+      "name": "Crm.Mail.Retention",
+      "displayName": "Retention of unreviewed mail",
+      "parent": "Crm.Mail"
+    },
+    {
+      "name": "Crm.Mail.Retention.Run",
+      "displayName": "Start the retention run",
+      "parent": "Crm.Mail.Retention"
     }
   ],
-  "settings": [],
+  "settings": [
+    {
+      "name": "Crm.Mail.UnmatchedRetentionDays",
+      "displayName": "Days an unmatched inbound message waits for review",
+      "description": "After this many days a message that matched no lead or person, and was not linked, is erased with its addresses.",
+      "valueType": "integer",
+      "default": 30,
+      "scope": "tenant"
+    },
+    {
+      "name": "Crm.Mail.InboundSecret",
+      "displayName": "Secret of the inbound mail endpoint",
+      "description": "The secret the mail provider's inbound parse presents (HTTP Basic password, or the signing secret).",
+      "valueType": "secret",
+      "scope": "tenant"
+    }
+  ],
   "entities": [
     {
       "name": "Lead",
@@ -363,6 +397,12 @@
       "direction": "publishes",
       "entity": "EmailMessage",
       "description": "An e-mail was queued from the CRM (ids only)."
+    },
+    {
+      "name": "crm.email.received",
+      "direction": "publishes",
+      "entity": "EmailMessage",
+      "description": "An inbound e-mail was logged or put on the review list (ids and counts only)."
     }
   ],
   "jobs": [
@@ -381,6 +421,22 @@
       },
       "missedRuns": "runOnce",
       "runPermission": "Crm.Reminders.Run"
+    },
+    {
+      "name": "Crm.Mail.Retention.Run",
+      "displayName": "Erase unreviewed mail past its retention",
+      "schedule": {
+        "cron": "17 3 * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT10M",
+      "retry": {
+        "maxAttempts": 3,
+        "backoff": "PT1M"
+      },
+      "missedRuns": "runOnce",
+      "runPermission": "Crm.Mail.Retention.Run"
     }
   ],
   "errors": [
@@ -520,6 +576,16 @@
       "code": "Crm.Email.Unavailable",
       "status": 409,
       "description": "The mail module is not installed, so nothing can be sent."
+    },
+    {
+      "code": "Crm.Email.NotPending",
+      "status": 409,
+      "description": "The message is not waiting for review."
+    },
+    {
+      "code": "Crm.Mail.Processing",
+      "status": 409,
+      "description": "The first delivery of this message is still being processed; retry later."
     }
   ],
   "operations": [
@@ -693,6 +759,42 @@
       "permission": "Crm.Leads.Read",
       "tenancy": "tenantScoped",
       "entity": "Lead"
+    },
+    {
+      "operationId": "crmMailReviewList",
+      "method": "GET",
+      "path": "/api/v1/crm/mail/review",
+      "description": "The inbound messages that matched no lead or person and wait for review, newest first. Unreviewed messages are erased after Crm.Mail.UnmatchedRetentionDays days (default 30).",
+      "permission": "Crm.Email.Read",
+      "tenancy": "tenantScoped",
+      "entity": "EmailMessage"
+    },
+    {
+      "operationId": "crmMailReviewIgnore",
+      "method": "POST",
+      "path": "/api/v1/crm/mail/review/{messageId}/actions/ignore",
+      "description": "Ignore a waiting message; it is erased with the others after the retention.",
+      "permission": "Crm.Email.Read",
+      "tenancy": "tenantScoped",
+      "entity": "EmailMessage"
+    },
+    {
+      "operationId": "crmMailReviewLink",
+      "method": "POST",
+      "path": "/api/v1/crm/mail/review/{messageId}/actions/link",
+      "description": "Link a waiting message to one to twenty records; it becomes an email activity on each.",
+      "permission": "Crm.Email.Read",
+      "tenancy": "tenantScoped",
+      "entity": "EmailMessage"
+    },
+    {
+      "operationId": "crmMailThreadsGet",
+      "method": "GET",
+      "path": "/api/v1/crm/mail/threads/{threadId}",
+      "description": "The messages of one thread (grouped by their In-Reply-To and References headers), oldest first.",
+      "permission": "Crm.Email.Read",
+      "tenancy": "tenantScoped",
+      "entity": "EmailMessage"
     },
     {
       "operationId": "crmOpportunitiesList",

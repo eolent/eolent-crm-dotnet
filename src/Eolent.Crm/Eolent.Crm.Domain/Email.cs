@@ -100,6 +100,12 @@ public sealed class EmailMessage : ITenantScoped
     /// <summary>How many addresses the message has.</summary>
     public int ParticipantCount { get; set; }
 
+    /// <summary>The names and sizes of the attachments as JSON; their content is not kept (PRD E5).</summary>
+    public string? AttachmentsJson { get; set; }
+
+    /// <summary>For an inbound message that matched nobody: <c>pending</c> until a user links or ignores it, then <c>linked</c> or <c>ignored</c>; null for a message that was logged. Pending messages are erased after the retention (PRD E3).</summary>
+    public string? ReviewState { get; set; }
+
     /// <summary>The user who sent it, for an outbound message.</summary>
     public Guid? SenderId { get; set; }
 

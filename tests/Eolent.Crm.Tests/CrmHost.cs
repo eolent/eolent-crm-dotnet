@@ -159,6 +159,22 @@ public sealed class CrmHost : IAsyncDisposable
 
     public Task<int> DueTaskCountAsync() => InScopeAsync(async sp => (await sp.GetRequiredService<IActivityStore>().GetDueTasksAsync(DateTimeOffset.UtcNow, 100, CancellationToken.None)).Count);
 
+    public Task ReceiveAsync(Eolent.Kernel.Mail.InboundMailMessage message) => InScopeAsync(async sp =>
+    {
+        await sp.GetRequiredService<Eolent.Kernel.Mail.IInboundMailHandler>().HandleAsync(message, CancellationToken.None);
+        await sp.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        return 0;
+    });
+
+    public Task<int> FindThreadSizeAsync(string messageId) => InScopeAsync(async sp =>
+    {
+        var store = sp.GetRequiredService<IEmailStore>();
+        var thread = await store.FindThreadAsync([messageId], CancellationToken.None);
+        return (await store.GetThreadAsync(thread!.Value, CancellationToken.None)).Count;
+    });
+
+    public Task<int> PurgeUnmatchedAsync() => InScopeAsync(sp => sp.GetRequiredService<MailReviewService>().PurgeAsync(100, CancellationToken.None));
+
     public HttpClient Client(Guid subject, Guid? onBehalfOf = null)
     {
         var client = _app.GetTestClient();

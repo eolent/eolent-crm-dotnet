@@ -86,6 +86,9 @@ public static class CrmEvents
     /// <summary>An opportunity moved to another stage.</summary>
     public const string OpportunityStageChanged = "crm.opportunity.stage-changed";
 
+    /// <summary>An e-mail was received and logged or put on the review list (ids and counts only).</summary>
+    public const string EmailReceived = "crm.email.received";
+
     /// <summary>An e-mail was sent from the CRM (ids only).</summary>
     public const string EmailSent = "crm.email.sent";
 
