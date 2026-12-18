@@ -47,6 +47,48 @@ public interface IEmailStore
     /// <summary>The addresses of one message.</summary>
     Task<IReadOnlyList<EmailParticipant>> GetParticipantsAsync(Guid messageId, CancellationToken cancellationToken);
 
+    /// <summary>The leads (not merged, not converted) whose e-mail key is one of <paramref name="keys"/>: id, key and owner.</summary>
+    Task<IReadOnlyList<(Guid Id, string Key, Guid? OwnerId)>> FindLeadsByEmailKeysAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken);
+
+    /// <summary>The thread of the first message whose id is among <paramref name="messageIds"/>, or null.</summary>
+    Task<Guid?> FindThreadAsync(IReadOnlyCollection<string> messageIds, CancellationToken cancellationToken);
+
+    /// <summary>Whether a message with this id is already logged.</summary>
+    Task<bool> MessageExistsAsync(string messageId, CancellationToken cancellationToken);
+
+    /// <summary>The messages waiting for review, newest first, after a position.</summary>
+    Task<(IReadOnlyList<EmailMessage> Items, bool HasMore)> ListPendingAsync(int limit, ActivityPosition? after, CancellationToken cancellationToken);
+
+    /// <summary>One tracked message, or null.</summary>
+    Task<EmailMessage?> GetTrackedMessageAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Pending messages received before <paramref name="cutoff"/>, tracked.</summary>
+    Task<IReadOnlyList<EmailMessage>> GetExpiredPendingAsync(DateTimeOffset cutoff, int max, CancellationToken cancellationToken);
+
+    /// <summary>The messages of one thread, oldest first.</summary>
+    Task<IReadOnlyList<EmailMessage>> GetThreadAsync(Guid threadId, CancellationToken cancellationToken);
+
+    /// <summary>The tracked addresses of one message.</summary>
+    Task<IReadOnlyList<EmailParticipant>> GetTrackedParticipantsAsync(Guid messageId, CancellationToken cancellationToken);
+
+    /// <summary>How many messages a thread has.</summary>
+    Task<int> CountThreadMessagesAsync(Guid threadId, CancellationToken cancellationToken);
+
+    /// <summary>One tracked thread, or null.</summary>
+    Task<EmailThread?> GetTrackedThreadAsync(Guid threadId, CancellationToken cancellationToken);
+
+    /// <summary>Whether a thread with this key exists.</summary>
+    Task<bool> ThreadKeyExistsAsync(string threadKey, CancellationToken cancellationToken);
+
+    /// <summary>Removes a thread.</summary>
+    void Remove(EmailThread thread);
+
+    /// <summary>Removes a message.</summary>
+    void Remove(EmailMessage message);
+
+    /// <summary>Removes an address of a message.</summary>
+    void Remove(EmailParticipant participant);
+
     /// <summary>Starts tracking a template.</summary>
     void Add(EmailTemplate emailTemplate);
 
@@ -292,6 +334,9 @@ public sealed partial class EmailService(
             return (IReadOnlyList<SentEmail>)sent;
         }, cancellationToken);
     }
+
+    /// <summary>The messages of one thread, oldest first.</summary>
+    public Task<IReadOnlyList<EmailMessage>> GetThreadAsync(Guid threadId, CancellationToken cancellationToken) => store.GetThreadAsync(threadId, cancellationToken);
 
     /// <summary>One logged message with its addresses (PRD E1, E5), or a not found error.</summary>
     public async Task<(EmailMessage Message, IReadOnlyList<EmailParticipant> Participants)> GetMessageAsync(Guid id, CancellationToken cancellationToken)

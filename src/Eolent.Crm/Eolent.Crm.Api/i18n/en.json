@@ -46,5 +46,9 @@
   "Crm.Email.RecipientNoAddress.Title": "The recipient has no address",
   "Crm.Email.RecipientNoAddress.Detail": "Add an e-mail address to the recipient first.",
   "Crm.Email.Unavailable.Title": "E-mail is not available",
-  "Crm.Email.Unavailable.Detail": "Install the mail module to send e-mail."
+  "Crm.Email.Unavailable.Detail": "Install the mail module to send e-mail.",
+  "Crm.Email.NotPending.Title": "The message is not waiting",
+  "Crm.Email.NotPending.Detail": "Only a message on the review list can be linked or ignored.",
+  "Crm.Mail.Processing.Title": "Still processing",
+  "Crm.Mail.Processing.Detail": "The first delivery of this message is still being processed; retry later."
 }

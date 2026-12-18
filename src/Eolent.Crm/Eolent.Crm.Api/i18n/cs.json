@@ -46,5 +46,9 @@
   "Crm.Email.RecipientNoAddress.Title": "Příjemce nemá adresu",
   "Crm.Email.RecipientNoAddress.Detail": "Nejdřív příjemci doplňte e-mailovou adresu.",
   "Crm.Email.Unavailable.Title": "E-mail není k dispozici",
-  "Crm.Email.Unavailable.Detail": "K odesílání e-mailů nainstalujte modul mail."
+  "Crm.Email.Unavailable.Detail": "K odesílání e-mailů nainstalujte modul mail.",
+  "Crm.Email.NotPending.Title": "Zpráva nečeká na posouzení",
+  "Crm.Email.NotPending.Detail": "Propojit nebo ignorovat lze jen zprávu ze seznamu k posouzení.",
+  "Crm.Mail.Processing.Title": "Stále se zpracovává",
+  "Crm.Mail.Processing.Detail": "První doručení této zprávy se ještě zpracovává, zkuste to později."
 }

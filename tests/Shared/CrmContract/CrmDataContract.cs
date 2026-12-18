@@ -298,4 +298,27 @@ public abstract class CrmDataContract
 
         Assert.Equal(5, seen.Count);
     }
+
+    [Fact]
+    [Trait("requirement", "E3")]
+    public async Task A_long_subject_and_a_long_message_id_are_logged_once_and_a_redelivery_changes_nothing()
+    {
+        await using var host = NewHost();
+        var subject = new string('s', 480);
+        var id = "<" + new string('i', 300) + "@x>";
+        for (var i = 0; i < 2; i++)
+        {
+            using var tenant = AmbientTenantContext.Use(TenantA);
+            await using var scope = host.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<Eolent.Kernel.Mail.IInboundMailHandler>().HandleAsync(
+                new Eolent.Kernel.Mail.InboundMailMessage(id, new Eolent.Kernel.Mail.InboundMailAddress("who@example.test"), [new Eolent.Kernel.Mail.InboundMailAddress("log@example.test")], subject, DateTimeOffset.UtcNow, []),
+                CancellationToken.None);
+            await scope.ServiceProvider.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        }
+
+        using var check = AmbientTenantContext.Use(TenantA);
+        await using var verify = host.CreateAsyncScope();
+        var page = await verify.ServiceProvider.GetRequiredService<MailReviewService>().ListAsync(10, null, CancellationToken.None);
+        Assert.Single(page.Items);
+    }
 }

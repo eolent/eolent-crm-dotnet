@@ -80,7 +80,28 @@ public sealed class CrmHost : IAsyncDisposable
         public Task<System.Security.Claims.ClaimsPrincipal> TransformAsync(System.Security.Claims.ClaimsPrincipal principal) => Task.FromResult(principal);
     }
 
+    public const string InboundUser = "sender";
+    public const string InboundSecret = "inbound-secret-for-tests";
+
+    private readonly string _keys = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "crm-test-keys-" + Guid.NewGuid().ToString("N"));
+
+    private sealed class Registrations : Eolent.Kernel.AspNetCore.IIncomingWebhookRegistrations
+    {
+        public Task<Guid?> FindTenantAsync(string endpoint, string segment, CancellationToken cancellationToken)
+            => Task.FromResult<Guid?>(segment == "alpha" ? ConformanceFixture.TenantA : null);
+    }
+
     public Mailbox Mail { get; } = new();
+
+    /// <summary>Sets the inbound endpoint's secret for the tenant, as an administrator would.</summary>
+    public Task SetInboundSecretAsync() => InScopeAsync(async sp =>
+    {
+        await sp.GetRequiredService<Eolent.Kernel.Settings.ISettings>().SetAsync(CrmMailSettings.InboundSecret, Eolent.Kernel.Settings.SettingLevel.Tenant, InboundSecret, new Eolent.Kernel.Settings.SettingContext(ConformanceFixture.TenantA));
+        return 0;
+    });
+
+    /// <summary>A client with no credentials, as the mail provider's.</summary>
+    public HttpClient Anonymous() => _app.GetTestClient();
 
     public CrmHost()
     {
@@ -101,11 +122,13 @@ public sealed class CrmHost : IAsyncDisposable
         grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
         grants.Set(Bob, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Email", "Crm.Email.Send");
         grants.Set(Carol, ConformanceFixture.TenantA, false);
-        grants.Set(Dan, ConformanceFixture.TenantA, false, "Crm.Activities", "Crm.Activities.Read");
+        grants.Set(Dan, ConformanceFixture.TenantA, false, "Crm.Activities", "Crm.Activities.Read", "Crm.Email", "Crm.Email.Read");
         grants.Set(Robot, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Create");
         builder.Services.AddSingleton<IGrantStore>(grants);
         builder.Services.AddSingleton<IFeatureOverrideStore, InMemoryFeatureOverrideStore>();
         builder.Services.AddEolentSettings();
+        builder.Services.AddEolentDataProtection(new EolentDataProtectionOptions { ApplicationName = "crm-tests", KeysPath = _keys });
+        builder.Services.AddSingleton<Eolent.Kernel.AspNetCore.IIncomingWebhookRegistrations>(new Registrations());
         builder.Services.AddEolentListQueries();
         var database = Guid.NewGuid().ToString();
         builder.Services.AddEolentData<Context>((_, options) => options.UseInMemoryDatabase(database));
@@ -123,6 +146,7 @@ public sealed class CrmHost : IAsyncDisposable
         _app.UseEolentTenancy();
         _app.UseEolentAuthorization();
         _app.MapEolentCrm();
+        _app.MapEolentCrmInboundMail(new NeutralInboundMailAdapter(), InboundUser);
         // Only the operations of this module are described: the other modules are hosted for their services, not their endpoints.
         _app.MapEolentOpenApi(options =>
         {
@@ -142,7 +166,7 @@ public sealed class CrmHost : IAsyncDisposable
 
     public Task<Guid> CreateCompanyAsync(string name) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreateCompanyAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewCompany(name, "legalEntity"), CancellationToken.None)).Id);
 
-    public Task<Guid> CreatePersonAsync(string first, string last) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson(first, last), CancellationToken.None)).Id);
+    public Task<Guid> CreatePersonAsync(string first, string last, string? email = null) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson(first, last, null, email), CancellationToken.None)).Id);
 
     public Task<int> RunRemindersAsync() => InScopeAsync(sp => sp.GetRequiredService<ActivityService>().RunRemindersAsync(sp.GetRequiredService<IActivityReminders>(), 100, CancellationToken.None));
 
@@ -158,6 +182,24 @@ public sealed class CrmHost : IAsyncDisposable
     }
 
     public Task<int> DueTaskCountAsync() => InScopeAsync(async sp => (await sp.GetRequiredService<IActivityStore>().GetDueTasksAsync(DateTimeOffset.UtcNow, 100, CancellationToken.None)).Count);
+
+    public Task ReceiveAsync(Eolent.Kernel.Mail.InboundMailMessage message) => InScopeAsync(async sp =>
+    {
+        await sp.GetRequiredService<Eolent.Kernel.Mail.IInboundMailHandler>().HandleAsync(message, CancellationToken.None);
+        await sp.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        return 0;
+    });
+
+    public Task<int> FindThreadSizeAsync(string messageId) => InScopeAsync(async sp =>
+    {
+        var store = sp.GetRequiredService<IEmailStore>();
+        var thread = await store.FindThreadAsync([messageId], CancellationToken.None);
+        return (await store.GetThreadAsync(thread!.Value, CancellationToken.None)).Count;
+    });
+
+    public Task<bool> ThreadKeyExistsAsync(string key) => InScopeAsync(sp => sp.GetRequiredService<IEmailStore>().ThreadKeyExistsAsync(key, CancellationToken.None));
+
+    public Task<int> PurgeUnmatchedAsync() => InScopeAsync(sp => sp.GetRequiredService<MailReviewService>().PurgeAsync(100, CancellationToken.None));
 
     public HttpClient Client(Guid subject, Guid? onBehalfOf = null)
     {
@@ -181,5 +223,9 @@ public sealed class CrmHost : IAsyncDisposable
     {
         await _app.DisposeAsync();
         _issuer.Dispose();
+        if (System.IO.Directory.Exists(_keys))
+        {
+            System.IO.Directory.Delete(_keys, recursive: true);
+        }
     }
 }

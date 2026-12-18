@@ -76,6 +76,9 @@ public static class CrmErrors
     /// <summary>The mail module is not installed, so nothing can be sent (PRD E1): 409.</summary>
     public const string MailUnavailable = "Crm.Email.Unavailable";
 
+    /// <summary>The message is not waiting for review (PRD E3): 409.</summary>
+    public const string NotPending = "Crm.Email.NotPending";
+
     /// <summary>The owner is not an active user (PRD L6): 422.</summary>
     public const string OwnerInvalid = "Crm.Owner.Invalid";
 }

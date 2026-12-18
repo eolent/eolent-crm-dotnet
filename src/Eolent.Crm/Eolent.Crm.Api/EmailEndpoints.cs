@@ -32,6 +32,15 @@ public sealed record ParticipantResponse(string Role, string Address, Guid? Lead
 /// <summary>A logged message.</summary>
 public sealed record EmailMessageResponse(Guid Id, string Direction, DateTimeOffset SentAt, string? Subject, string? Body, Guid? ActivityId, IReadOnlyList<ParticipantResponse> Participants);
 
+/// <summary>A message on the review list or in a thread.</summary>
+public sealed record ReviewItemResponse(Guid Id, Guid ThreadId, string Direction, DateTimeOffset SentAt, string? Subject, string? State);
+
+/// <summary>A page of messages.</summary>
+public sealed record ReviewListResponse(IReadOnlyList<ReviewItemResponse> Items, string? NextCursor);
+
+/// <summary>Body of <c>crmMailReviewLink</c>.</summary>
+public sealed record ReviewLinkBody(IReadOnlyList<Eolent.Crm.Application.LinkInput>? Links);
+
 /// <summary>The e-mail operations: templates and sending from a record (PRD E1, E2, E7). This module adds no tracking pixel and rewrites no link.</summary>
 internal static class EmailEndpoints
 {
@@ -75,6 +84,76 @@ internal static class EmailEndpoints
             .RequirePermission("Crm.Email.Read")
             .EolentOperation(Module, "crmEmailsGet", Tenancy.TenantScoped, "EmailMessage", "One logged message with its addresses, subject and body.")
             .Produces<EmailMessageResponse>(StatusCodes.Status200OK);
+        MapReview(endpoints);
+    }
+
+    private static void MapReview(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGet("/api/v1/crm/mail/review", (Func<HttpContext, MailReviewService, ListCursorCodec, Task<IResult>>)ReviewListAsync)
+            .RequirePermission("Crm.Email.Read")
+            .EolentOperation(Module, "crmMailReviewList", Tenancy.TenantScoped, "EmailMessage", "The inbound messages that matched no lead or person and wait for review, newest first (only the default sort is supported). Matching a person by address is best-effort: it uses the Parties text search, so a person may be missed until Parties offers an exact lookup by address, and such a message waits here. Unreviewed messages are erased after Crm.Mail.UnmatchedRetentionDays days (default 30).")
+            .EolentList(ReviewSpec)
+            .Produces<ReviewListResponse>(StatusCodes.Status200OK);
+        endpoints.MapPost("/api/v1/crm/mail/review/{messageId}/actions/link", (Func<string, HttpContext, MailReviewService, Task<IResult>>)ReviewLinkAsync)
+            .RequirePermission("Crm.Activities.Create")
+            .EolentOperation(Module, "crmMailReviewLink", Tenancy.TenantScoped, "EmailMessage", "Link a waiting message to one to twenty records; it becomes an email activity on each. Needs Crm.Activities.Create. Answers 409 Crm.Email.NotPending for a message that is not waiting (already linked, matched or ignored) and 404 for one that was erased.")
+            .Accepts<ReviewLinkBody>("application/json")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .Produces(StatusCodes.Status204NoContent);
+        endpoints.MapPost("/api/v1/crm/mail/review/{messageId}/actions/ignore", (Func<string, HttpContext, MailReviewService, Task<IResult>>)ReviewIgnoreAsync)
+            .RequirePermission("Crm.Activities.Update")
+            .EolentOperation(Module, "crmMailReviewIgnore", Tenancy.TenantScoped, "EmailMessage", "Ignore a waiting message; it is erased with the others after the retention. Needs Crm.Activities.Update. Answers 409 Crm.Email.NotPending for a message that is not waiting and 404 for one that was erased.")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .Produces(StatusCodes.Status204NoContent);
+        endpoints.MapGet("/api/v1/crm/mail/threads/{threadId}", (Func<string, HttpContext, EmailService, Task<IResult>>)ThreadAsync)
+            .RequirePermission("Crm.Email.Read")
+            .EolentOperation(Module, "crmMailThreadsGet", Tenancy.TenantScoped, "EmailMessage", "The messages of one thread (grouped by their In-Reply-To and References headers), oldest first.")
+            .Produces<ReviewListResponse>(StatusCodes.Status200OK);
+    }
+
+    private static readonly ListQuerySpec ReviewSpec = new() { Filterable = [], Sortable = ["sentAt"], DefaultSort = new ListSort("sentAt", Descending: true) };
+
+    private static async Task<IResult> ReviewListAsync(HttpContext context, MailReviewService service, ListCursorCodec codec)
+    {
+        var request = ListQueryParser.Parse(context.Request, ReviewSpec);
+        if (request.Sort.Count > 1 || request.Sort[0].Property != "sentAt" || !request.Sort[0].Descending)
+        {
+            throw new EolentValidationException([ValidationItem.InvalidParameter("sort")]);
+        }
+
+        ActivityPosition? after = null;
+        if (request.Cursor is not null)
+        {
+            var position = codec.Decode("crm-mail-review", request, request.Cursor);
+            if (position is null || position.Count != 2 || !Guid.TryParse(position[1], out var id) || !DateTimeOffset.TryParse(position[0], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var at))
+            {
+                throw new EolentValidationException([ValidationItem.InvalidParameter("cursor")]);
+            }
+
+            after = new ActivityPosition(at, id);
+        }
+
+        var (items, more) = await service.ListAsync(request.Limit, after, context.RequestAborted).ConfigureAwait(false);
+        string? next = more ? codec.Encode("crm-mail-review", request, [MergePatch.Stamp(items[^1].SentAt), items[^1].Id.ToString()]) : null;
+        return Results.Json(new ReviewListResponse([.. items.Select(static m => new ReviewItemResponse(m.Id, m.ThreadId, m.Direction, m.SentAt, m.Subject, m.ReviewState))], next));
+    }
+
+    private static async Task<IResult> ReviewLinkAsync(string messageId, HttpContext context, MailReviewService service)
+    {
+        await service.LinkAsync(ParseId(messageId), (await BodyAsync<ReviewLinkBody>(context).ConfigureAwait(false)).Links, context.RequestAborted).ConfigureAwait(false);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ReviewIgnoreAsync(string messageId, HttpContext context, MailReviewService service)
+    {
+        await service.IgnoreAsync(ParseId(messageId), context.RequestAborted).ConfigureAwait(false);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ThreadAsync(string threadId, HttpContext context, EmailService service)
+    {
+        var items = await service.GetThreadAsync(ParseId(threadId), context.RequestAborted).ConfigureAwait(false);
+        return items.Count == 0 ? throw EolentException.NotFound() : Results.Json(new ReviewListResponse([.. items.Select(static m => new ReviewItemResponse(m.Id, m.ThreadId, m.Direction, m.SentAt, m.Subject, m.ReviewState))], null));
     }
 
     private static Guid ParseId(string text) => Guid.TryParse(text, out var id) ? id : throw EolentException.NotFound();

@@ -280,3 +280,24 @@ public static class CrmEndpoints
         return Results.Ok(Show(value));
     }
 }
+
+/// <summary>Maps the endpoint that receives the tenant's inbound mail (PRD E3, ADR 0035).</summary>
+public static class CrmInboundMailEndpoints
+{
+    /// <summary>
+    /// Maps <c>POST /hooks/crm/mail/{registration}</c>: the mail provider's inbound parse calls it, the message goes through <paramref name="adapter"/> to the neutral message and to the module's handler.
+    /// The tenant comes from the registration segment, which the application resolves with an <c>IIncomingWebhookRegistrations</c>; the call is verified with the secret setting <c>Crm.Mail.InboundSecret</c>
+    /// (HTTP Basic with <paramref name="basicUser"/> when the provider cannot sign, over TLS). An application that does not log inbound mail does not call this.
+    /// </summary>
+    public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapEolentCrmInboundMail(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, Eolent.Kernel.AspNetCore.IInboundMailAdapter adapter, string? basicUser = null)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        return Eolent.Kernel.AspNetCore.EolentInboundMail.MapEolentInboundMail(endpoints, "/hooks/crm/mail/{registration}", "crm-inbound-mail", adapter, o =>
+        {
+            o.TenantRouteParameter = "registration";
+            o.SecretSetting = Eolent.Crm.Application.CrmMailSettings.InboundSecret;
+            o.ProcessingErrorCode = "Crm.Mail.Processing";
+            o.BasicUser = basicUser;
+        });
+    }
+}

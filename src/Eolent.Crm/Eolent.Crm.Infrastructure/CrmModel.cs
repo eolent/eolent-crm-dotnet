@@ -184,6 +184,8 @@ public sealed class CrmModel : IModuleModel
             e.Property(static x => x.Id).ValueGeneratedNever();
             e.Property(static x => x.MessageId).HasMaxLength(255).IsRequired();
             e.Property(static x => x.Direction).HasMaxLength(10).IsRequired();
+            e.Property(static x => x.ReviewState).HasMaxLength(10);
+            e.HasIndex(static x => new { x.TenantId, x.ReviewState, x.SentAt });
             e.Property(static x => x.Subject).HasMaxLength(500);
             e.HasIndex(static x => new { x.TenantId, x.MessageId }).IsUnique();
             e.HasIndex(static x => new { x.TenantId, x.ThreadId, x.SentAt });

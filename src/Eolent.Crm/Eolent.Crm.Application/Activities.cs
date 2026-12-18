@@ -479,7 +479,7 @@ public sealed class ActivityService(
         }
     }
 
-    private void AddLinks(Guid activityId, IEnumerable<LinkInput> links)
+    internal void AddLinks(Guid activityId, IEnumerable<LinkInput> links)
     {
         foreach (var link in links)
         {
@@ -499,7 +499,7 @@ public sealed class ActivityService(
     }
 
     // One to twenty distinct records; those of this module and of Parties must exist (PRD A2), an external record is only named.
-    private async Task<IReadOnlyList<LinkInput>> CheckLinksAsync(IReadOnlyList<LinkInput>? links, CancellationToken cancellationToken)
+    internal async Task<IReadOnlyList<LinkInput>> CheckLinksAsync(IReadOnlyList<LinkInput>? links, CancellationToken cancellationToken)
     {
         if (links is null || links.Count == 0 || links.Count > MaxLinks)
         {
@@ -624,7 +624,12 @@ public sealed class ActivityReminders(IMailSender mail, IPrincipalDirectory dire
 
         var queued = false;
         var html = "<p>" + WebUtility.HtmlEncode(body).Replace("\n", "<br>", StringComparison.Ordinal) + "</p>";
-        foreach (var contact in await directory.GetContactsAsync([task.OwnerId], cancellationToken).ConfigureAwait(false))
+        if (task.OwnerId is not { } ownerId)
+        {
+            return false;
+        }
+
+        foreach (var contact in await directory.GetContactsAsync([ownerId], cancellationToken).ConfigureAwait(false))
         {
             if (!string.IsNullOrEmpty(contact.Email))
             {

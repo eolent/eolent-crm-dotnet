@@ -27,7 +27,7 @@ public sealed record ActivityResponse(
     string Kind,
     string Subject,
     string? Body,
-    Guid OwnerId,
+    Guid? OwnerId,
     DateTimeOffset At,
     DateTimeOffset? OccurredAt,
     DateTimeOffset? StartsAt,
