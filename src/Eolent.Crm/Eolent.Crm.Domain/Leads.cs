@@ -72,11 +72,14 @@ public sealed class Lead : ITenantScoped, IVersioned
     public string? EmailKey { get; set; }
 
     /// <summary>
-    /// Set to <see cref="EmailKey"/> while the lead is open and has an address, otherwise null: a unique index on it is the net under the one-open-lead-per-address rule (PRD L4, X4). It is cleared when
-    /// the lead is no longer open and by erasure.
+    /// What the unique index on (tenant, marker) is over (PRD L4, X4): the normalised address while the lead is open and has one, otherwise <c>~</c> and the lead's id, which no other lead has. A unique index over a
+    /// nullable column would count the nulls as equal on SQL Server, and a filter needs provider-specific text, so the marker is never null. Use <see cref="MarkerFor"/>; erasure clears the address and keeps the marker.
     /// </summary>
     [AuditIgnore]
-    public string? OpenMarker { get; set; }
+    public string OpenMarker { get; set; } = string.Empty;
+
+    /// <summary>The marker of a lead with this status and address key.</summary>
+    public static string MarkerFor(Guid id, string status, string? emailKey) => emailKey is not null && LeadStatuses.IsOpen(status) ? emailKey : "~" + id.ToString("N");
 
     /// <summary>The lower-case text the list search looks in: name, address and company name. Cleared by erasure.</summary>
     [AuditIgnore]

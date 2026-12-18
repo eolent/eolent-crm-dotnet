@@ -20,7 +20,7 @@ public sealed class CrmModel : IModuleModel
             e.Property(static x => x.Name).HasMaxLength(200);
             e.Property(static x => x.Email).HasMaxLength(320);
             e.Property(static x => x.EmailKey).HasMaxLength(320);
-            e.Property(static x => x.OpenMarker).HasMaxLength(320);
+            e.Property(static x => x.OpenMarker).HasMaxLength(320).IsRequired();
             e.Property(static x => x.SearchKey).HasMaxLength(800);
             e.Property(static x => x.Phone).HasMaxLength(50);
             e.Property(static x => x.Company).HasMaxLength(200);
@@ -30,7 +30,7 @@ public sealed class CrmModel : IModuleModel
             e.Property(static x => x.Note).HasMaxLength(2000);
             e.Property(static x => x.Status).HasMaxLength(20).IsRequired();
             e.Property(static x => x.DisqualifyReason).HasMaxLength(50);
-            // One open lead per address (PRD L4, X4): a unique index on the marker, which is null for a lead that is not open (a unique index allows many nulls: the filter is explicit for SQL Server).
+            // One open lead per address (PRD L4, X4): a unique index on the marker, which is the address while the lead is open and a value of its own otherwise (see Lead.OpenMarker).
             e.HasIndex(static x => new { x.TenantId, x.OpenMarker }).IsUnique();
             e.HasIndex(static x => new { x.TenantId, x.Status, x.CreatedAt });
             e.HasIndex(static x => new { x.TenantId, x.OwnerId, x.CreatedAt });

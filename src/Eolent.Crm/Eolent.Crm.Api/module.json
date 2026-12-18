@@ -317,7 +317,7 @@
       "operationId": "crmLeadsList",
       "method": "GET",
       "path": "/api/v1/crm/leads",
-      "description": "The leads that are not converted or merged, newest first; filter[status], filter[owner] (a user id, or none for the unassigned ones), filter[source]; q searches name, e-mail and company name.",
+      "description": "The leads, newest first. Without filter[status] a converted or merged lead is left out; filter[status] names one status (converted and merged included) and lists exactly the leads in it. filter[owner] is a user id, or none for the unassigned ones; filter[source]; q searches name, e-mail and company name.",
       "permission": "Crm.Leads.Read",
       "tenancy": "tenantScoped",
       "entity": "Lead"

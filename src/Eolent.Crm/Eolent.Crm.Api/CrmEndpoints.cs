@@ -78,7 +78,7 @@ public static class CrmEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapGet("/api/v1/crm/leads", (Func<HttpContext, LeadService, ListCursorCodec, Task<IResult>>)ListLeadsAsync)
             .RequirePermission("Crm.Leads.Read")
-            .EolentOperation(Module, "crmLeadsList", Tenancy.TenantScoped, "Lead", "The leads that are not converted or merged, newest first; filter[status], filter[owner] (a user id, or none for the unassigned ones), filter[source]; q searches name, e-mail and company name.")
+            .EolentOperation(Module, "crmLeadsList", Tenancy.TenantScoped, "Lead", "The leads, newest first. Without filter[status] a converted or merged lead is left out; filter[status] names one status (converted and merged included) and lists exactly the leads in it. filter[owner] is a user id, or none for the unassigned ones; filter[source]; q searches name, e-mail and company name.")
             .EolentList(LeadSpec)
             .Produces<LeadListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/leads", (Func<HttpContext, LeadService, Task<IResult>>)CreateLeadAsync)
@@ -94,7 +94,7 @@ public static class CrmEndpoints
             .EolentOperation(Module, "crmLeadsGet", Tenancy.TenantScoped, "Lead", "One lead.")
             .EmitsETag()
             .Produces<LeadResponse>(StatusCodes.Status200OK);
-        endpoints.MapPatch("/api/v1/crm/leads/{leadId}", (Func<string, HttpContext, LeadService, Task<IResult>>)UpdateLeadAsync)
+        endpoints.MapPatch("/api/v1/crm/leads/{leadId}", (Func<string, HttpContext, LeadService, OptionService, Task<IResult>>)UpdateLeadAsync)
             .RequirePermission("Crm.Leads.Update")
             .EolentOperation(Module, "crmLeadsUpdate", Tenancy.TenantScoped, "Lead", "Change a lead (JSON Merge Patch); a converted or merged lead is final and is refused with 409.")
             .Accepts<NewLead>("application/merge-patch+json", "application/json")
@@ -102,7 +102,7 @@ public static class CrmEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .EmitsETag()
             .Produces<LeadResponse>(StatusCodes.Status200OK);
-        endpoints.MapPost("/api/v1/crm/leads/{leadId}/actions/set-status", (Func<string, HttpContext, LeadService, Task<IResult>>)SetStatusAsync)
+        endpoints.MapPost("/api/v1/crm/leads/{leadId}/actions/set-status", (Func<string, HttpContext, LeadService, OptionService, Task<IResult>>)SetStatusAsync)
             .RequirePermission("Crm.Leads.Update")
             .EolentOperation(Module, "crmLeadsSetStatus", Tenancy.TenantScoped, "Lead", "Move a lead between new, working, nurture, qualified and disqualified; disqualified needs a reason from the tenant's list and goes back to working only.")
             .Accepts<SetStatusBody>("application/json")
@@ -165,8 +165,10 @@ public static class CrmEndpoints
         return Results.Ok(Show(lead));
     }
 
-    private static async Task<IResult> UpdateLeadAsync(string leadId, HttpContext context, LeadService service)
+    private static async Task<IResult> UpdateLeadAsync(string leadId, HttpContext context, LeadService service, OptionService options)
     {
+        // A first use of the source list installs its defaults; that happens before the lead is loaded (a repeat after a race clears the change tracker).
+        await options.EnsureInstalledAsync(OptionKinds.LeadSource, context.RequestAborted).ConfigureAwait(false);
         var lead = await service.GetRequiredAsync(ParseId(leadId), context.RequestAborted).ConfigureAwait(false);
 
         // The precondition comes before the body is looked at: a stale or missing If-Match is 412 or 428 whatever the body says.
@@ -177,8 +179,9 @@ public static class CrmEndpoints
         return Results.Ok(Show(lead));
     }
 
-    private static async Task<IResult> SetStatusAsync(string leadId, HttpContext context, LeadService service)
+    private static async Task<IResult> SetStatusAsync(string leadId, HttpContext context, LeadService service, OptionService options)
     {
+        await options.EnsureInstalledAsync(OptionKinds.DisqualifyReason, context.RequestAborted).ConfigureAwait(false);
         var lead = await service.GetRequiredAsync(ParseId(leadId), context.RequestAborted).ConfigureAwait(false);
         context.Request.CheckIfMatch(lead);
         var body = await context.Request.ReadFromJsonAsync<SetStatusBody>(context.RequestAborted).ConfigureAwait(false)

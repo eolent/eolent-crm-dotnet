@@ -11,7 +11,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "The leads that are not converted or merged, newest first; filter[status], filter[owner] (a user id, or none for the unassigned ones), filter[source]; q searches name, e-mail and company name.",
+        "summary": "The leads, newest first. Without filter[status] a converted or merged lead is left out; filter[status] names one status (converted and merged included) and lists exactly the leads in it. filter[owner] is a user id, or none for the unassigned ones; filter[source]; q searches name, e-mail and company name.",
         "x-eolent-permission": "Crm.Leads.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -71,7 +71,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The leads that are not converted or merged, newest first; filter[status], filter[owner] (a user id, or none for the unassigned ones), filter[source]; q searches name, e-mail and company name.",
+            "description": "The leads, newest first. Without filter[status] a converted or merged lead is left out; filter[status] names one status (converted and merged included) and lists exactly the leads in it. filter[owner] is a user id, or none for the unassigned ones; filter[source]; q searches name, e-mail and company name.",
             "content": {
               "application/json": {
                 "schema": {

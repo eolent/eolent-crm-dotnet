@@ -83,8 +83,7 @@ public abstract class CrmDataContract
     {
         await using var host = NewHost();
 
-        // The first use installs the tenant's default lists; a race on that moment is answered 409 (repeat), so the lists are installed first.
-        await InScopeAsync(host, s => s.CreateAsync(new NewLead("Warm", "warm@example.test"), CancellationToken.None));
+        // Nothing is installed beforehand: the racers also race on the first use of the tenant's default lists, and the repeat of a lost request settles both.
         var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
         {
             try
@@ -93,11 +92,38 @@ public abstract class CrmDataContract
             }
             catch (EolentException e)
             {
-                Assert.True(e.Code == CrmErrors.LeadDuplicate, e.Code + " " + e.Message + " " + e.InnerException?.Message);
-                return Guid.Empty;
+                Assert.Equal(CrmErrors.LeadDuplicate, e.Code);
+                return (Guid)e.Arguments["existingId"]!;
             }
         }));
-        Assert.Single(results, static id => id != Guid.Empty);
+
+        // One lead won, and every loser was told the id of that lead.
+        Assert.Single(results.Distinct());
+        Assert.NotEqual(Guid.Empty, results[0]);
+    }
+
+    [Fact]
+    [Trait("requirement", "L4")]
+    public async Task Many_leads_that_are_not_open_share_a_tenant_without_a_false_duplicate()
+    {
+        await using var host = NewHost();
+
+        // Two disqualified leads and two without an address: none is open, so none holds an address, and none collides with another (a unique index that counted empty markers as equal would refuse the second).
+        foreach (var email in new[] { "one@example.test", "two@example.test", null, null })
+        {
+            var lead = await InScopeAsync(host, s => s.CreateAsync(new NewLead("N", email), CancellationToken.None));
+            if (email is not null)
+            {
+                await InScopeAsync(host, async s =>
+                {
+                    await s.SetStatusAsync(await s.GetRequiredAsync(lead.Id, CancellationToken.None), LeadStatuses.Disqualified, "not-a-fit", CancellationToken.None);
+                    return 0;
+                });
+            }
+        }
+
+        var page = await InScopeAsync(host, s => s.ListAsync(new LeadFilter(null, null, false, null, null), 50, null, CancellationToken.None));
+        Assert.Equal(4, page.Items.Count);
     }
 
     [Fact]

@@ -104,13 +104,26 @@ public sealed class LeadService(
     public async Task<Lead> CreateAsync(NewLead request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var lead = await BuildAsync(request, cancellationToken).ConfigureAwait(false);
-        store.Add(lead);
-        store.Add(Change(lead, null, lead.Status, null));
-        audit.RecordAction(Module, Entity, lead.Id.ToString(), "create");
-        outbox.Publish(CrmEvents.LeadCreated, new LeadEventData(lead.Id), lead.Id.ToString());
-        await CommitDuplicateAwareAsync(lead, cancellationToken).ConfigureAwait(false);
-        return lead;
+
+        // A race with another request for the same address loses on the unique index and runs again: the check then finds the winner and names it.
+        try
+        {
+            return await CrmTransactions.RunAsync(unit, async token =>
+            {
+                var lead = await BuildAsync(request, token).ConfigureAwait(false);
+                store.Add(lead);
+                store.Add(Change(lead, null, lead.Status, null));
+                audit.RecordAction(Module, Entity, lead.Id.ToString(), "create");
+                outbox.Publish(CrmEvents.LeadCreated, new LeadEventData(lead.Id), lead.Id.ToString());
+                await unit.CommitAsync(token).ConfigureAwait(false);
+                return lead;
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (UniqueViolationException)
+        {
+            // Still losing after the repeats: the same answer, naming the lead that won.
+            throw await DuplicateAsync(CrmText.EmailKey(request.Email), null, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>One lead, or a not found error.</summary>
@@ -160,7 +173,7 @@ public sealed class LeadService(
             lead.OwnerId = await ReadOwnerAsync(patch.Apply("ownerId", null), cancellationToken).ConfigureAwait(false);
         }
 
-        lead.OpenMarker = LeadStatuses.IsOpen(lead.Status) ? lead.EmailKey : null;
+        lead.OpenMarker = Lead.MarkerFor(lead.Id, lead.Status, lead.EmailKey);
         lead.UpdatedAt = time.GetUtcNow();
         audit.RecordAction(Module, Entity, lead.Id.ToString(), "update");
         outbox.Publish(CrmEvents.LeadUpdated, new LeadEventData(lead.Id), lead.Id.ToString());
@@ -192,7 +205,7 @@ public sealed class LeadService(
         var from = lead.Status;
         lead.Status = status;
         lead.DisqualifyReason = code;
-        lead.OpenMarker = LeadStatuses.IsOpen(status) ? lead.EmailKey : null;
+        lead.OpenMarker = Lead.MarkerFor(lead.Id, status, lead.EmailKey);
         lead.UpdatedAt = time.GetUtcNow();
         store.Add(Change(lead, from, status, code));
         audit.RecordAction(Module, Entity, lead.Id.ToString(), "set-status");
@@ -222,13 +235,14 @@ public sealed class LeadService(
         var caller = callers.Current?.Id;
         var owner = request.OwnerId is { } given ? await ReadOwnerAsync(given.ToString(), cancellationToken).ConfigureAwait(false) : await DefaultOwnerAsync(caller, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
+        var id = ids.NewId();
         return new Lead
         {
-            Id = ids.NewId(),
+            Id = id,
             Name = name,
             Email = email,
             EmailKey = key,
-            OpenMarker = key,
+            OpenMarker = Lead.MarkerFor(id, LeadStatuses.New, key),
             SearchKey = CrmText.SearchKey(name, key, CrmText.Clean(request.CompanyName)),
             Phone = CrmText.Clean(request.Phone),
             Company = CrmText.Clean(request.CompanyName),
@@ -303,6 +317,12 @@ public sealed class LeadService(
         }
     }
 
+    private async Task<EolentException> DuplicateAsync(string? key, Guid? except, CancellationToken cancellationToken)
+    {
+        var winner = key is null ? null : await store.FindOpenByEmailAsync(key, except, cancellationToken).ConfigureAwait(false);
+        return EolentException.Of(CrmErrors.LeadDuplicate, 409, ("existingId", winner?.Id ?? Guid.Empty));
+    }
+
     private async Task CommitDuplicateAwareAsync(Lead lead, CancellationToken cancellationToken)
     {
         try
@@ -311,8 +331,8 @@ public sealed class LeadService(
         }
         catch (UniqueViolationException)
         {
-            // The unique index on the open marker backs the check that ran first (PRD X4): the same answer, never a 500.
-            throw EolentException.Of(CrmErrors.LeadDuplicate, 409, ("existingId", Guid.Empty));
+            // The unique index on the open marker backs the check that ran first (PRD X4): the same answer, naming the lead that won, never a 500.
+            throw await DuplicateAsync(lead.EmailKey, lead.Id, cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -39,15 +39,27 @@ public sealed class OptionService(IOptionStore store, IUnitOfWork unit, IAuditTr
     public async Task<IReadOnlyList<OptionValue>> ListAsync(string kind, bool includeInactive, CancellationToken cancellationToken)
     {
         CheckKind(kind);
-        var values = await EnsureAsync(kind, cancellationToken).ConfigureAwait(false);
+        var values = await CrmTransactions.RunAsync(unit, token => EnsureAsync(kind, token), cancellationToken).ConfigureAwait(false);
         return [.. values.Where(v => includeInactive || v.Active)];
     }
 
+    /// <summary>Installs the defaults of a list when the tenant has none yet; a request that loaded a record first calls this before loading it, because a repeat after a race clears the change tracker.</summary>
+    public async Task EnsureInstalledAsync(string kind, CancellationToken cancellationToken)
+    {
+        CheckKind(kind);
+        await CrmTransactions.RunAsync(unit, token => EnsureAsync(kind, token), cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Adds a value to a list.</summary>
-    public async Task<OptionValue> CreateAsync(string kind, CreateOption request, CancellationToken cancellationToken)
+    public Task<OptionValue> CreateAsync(string kind, CreateOption request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         CheckKind(kind);
+        return CrmTransactions.RunAsync(unit, token => CreateCoreAsync(kind, request, token), cancellationToken);
+    }
+
+    private async Task<OptionValue> CreateCoreAsync(string kind, CreateOption request, CancellationToken cancellationToken)
+    {
         var code = request.Code?.Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(code) || code.Length > 50 || !code.All(static c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-'))
         {
@@ -166,16 +178,7 @@ public sealed class OptionService(IOptionStore store, IUnitOfWork unit, IAuditTr
             created.Add(value);
         }
 
-        try
-        {
-            await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (UniqueViolationException)
-        {
-            // Another first read installed the defaults at the same moment: the caller repeats the request and finds them.
-            throw EolentException.Of(CrmErrors.Conflict, 409);
-        }
-
+        await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
         return created;
     }
 }
