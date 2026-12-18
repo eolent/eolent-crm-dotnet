@@ -64,6 +64,18 @@ public static class CrmErrors
     /// <summary>A record an activity is linked to does not exist (PRD A2): 400.</summary>
     public const string RecordInvalid = "Crm.Activities.RecordInvalid";
 
+    /// <summary>The template name is taken in its language (PRD E2): 409.</summary>
+    public const string TemplateNameTaken = "Crm.Email.TemplateNameTaken";
+
+    /// <summary>A merge field is not one of the fixed set, or has no value for the recipient (PRD E2): 400.</summary>
+    public const string FieldInvalid = "Crm.Email.FieldInvalid";
+
+    /// <summary>A recipient has no e-mail address (PRD E1): 400.</summary>
+    public const string RecipientNoAddress = "Crm.Email.RecipientNoAddress";
+
+    /// <summary>The mail module is not installed, so nothing can be sent (PRD E1): 409.</summary>
+    public const string MailUnavailable = "Crm.Email.Unavailable";
+
     /// <summary>The owner is not an active user (PRD L6): 422.</summary>
     public const string OwnerInvalid = "Crm.Owner.Invalid";
 }

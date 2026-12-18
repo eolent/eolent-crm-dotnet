@@ -394,3 +394,53 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
         return items;
     }
 }
+
+/// <summary>The e-mail store over the application's context.</summary>
+public sealed class EfEmailStore(EolentDbContext context) : IEmailStore
+{
+    /// <inheritdoc />
+    public Task<EmailTemplate?> GetTemplateAsync(Guid id, CancellationToken cancellationToken) => context.Set<EmailTemplate>().SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<EmailTemplate>> ListTemplatesAsync(TemplateFilter filter, CancellationToken cancellationToken)
+    {
+        var items = context.Set<EmailTemplate>().AsNoTracking();
+        if (filter.Language is { } language)
+        {
+            items = items.Where(t => t.Language == language);
+        }
+
+        if (filter.ActiveOnly)
+        {
+            items = items.Where(static t => t.Active);
+        }
+
+        return await items.OrderBy(static t => t.Name).ThenBy(static t => t.Language).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<EmailTemplate>> GetTemplatesByNameAsync(string name, CancellationToken cancellationToken)
+    {
+        var key = name.ToLowerInvariant();
+        return await context.Set<EmailTemplate>().Where(t => t.NameKey == key).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task<EmailMessage?> GetMessageAsync(Guid id, CancellationToken cancellationToken) => context.Set<EmailMessage>().AsNoTracking().SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<EmailParticipant>> GetParticipantsAsync(Guid messageId, CancellationToken cancellationToken)
+        => await context.Set<EmailParticipant>().AsNoTracking().Where(p => p.MessageId == messageId).OrderBy(static p => p.Role).ThenBy(static p => p.AddressKey).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public void Add(EmailTemplate emailTemplate) => context.Set<EmailTemplate>().Add(emailTemplate);
+
+    /// <inheritdoc />
+    public void Add(EmailThread thread) => context.Set<EmailThread>().Add(thread);
+
+    /// <inheritdoc />
+    public void Add(EmailMessage message) => context.Set<EmailMessage>().Add(message);
+
+    /// <inheritdoc />
+    public void Add(EmailParticipant participant) => context.Set<EmailParticipant>().Add(participant);
+}

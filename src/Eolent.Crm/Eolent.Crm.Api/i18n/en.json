@@ -38,5 +38,13 @@
   "Crm.Activities.RecordInvalid.Title": "The record does not exist",
   "Crm.Activities.RecordInvalid.Detail": "Link the activity to records that exist.",
   "Crm.Mail.TaskReminder.Subject": "Task due: {subject}",
-  "Crm.Mail.TaskReminder.Body": "Your task \"{subject}\" is due {dueAt}."
+  "Crm.Mail.TaskReminder.Body": "Your task \"{subject}\" is due {dueAt}.",
+  "Crm.Email.TemplateNameTaken.Title": "The template name is taken",
+  "Crm.Email.TemplateNameTaken.Detail": "A template named {name} exists in this language.",
+  "Crm.Email.FieldInvalid.Title": "A merge field cannot be filled",
+  "Crm.Email.FieldInvalid.Detail": "Use only the fixed merge fields, and only when the recipient has a value for them.",
+  "Crm.Email.RecipientNoAddress.Title": "The recipient has no address",
+  "Crm.Email.RecipientNoAddress.Detail": "Add an e-mail address to the recipient first.",
+  "Crm.Email.Unavailable.Title": "E-mail is not available",
+  "Crm.Email.Unavailable.Detail": "Install the mail module to send e-mail."
 }

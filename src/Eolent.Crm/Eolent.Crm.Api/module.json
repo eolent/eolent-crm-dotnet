@@ -285,6 +285,22 @@
         "body",
         "location"
       ]
+    },
+    {
+      "name": "EmailTemplate",
+      "description": "A template with merge fields.",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    },
+    {
+      "name": "EmailMessage",
+      "description": "A logged message; its addresses, subject and body are never audited.",
+      "tenancy": "tenantScoped",
+      "auditing": true,
+      "sensitiveProperties": [
+        "subject",
+        "body"
+      ]
     }
   ],
   "events": [
@@ -341,6 +357,12 @@
       "direction": "publishes",
       "entity": "Activity",
       "description": "An activity was deleted."
+    },
+    {
+      "name": "crm.email.sent",
+      "direction": "publishes",
+      "entity": "EmailMessage",
+      "description": "An e-mail was queued from the CRM (ids only)."
     }
   ],
   "jobs": [
@@ -475,6 +497,29 @@
       "code": "Crm.Activities.RecordInvalid",
       "status": 400,
       "description": "A record the activity is linked to, or an attendee, does not exist."
+    },
+    {
+      "code": "Crm.Email.TemplateNameTaken",
+      "status": 409,
+      "description": "A template of this name exists in this language.",
+      "arguments": [
+        "name"
+      ]
+    },
+    {
+      "code": "Crm.Email.FieldInvalid",
+      "status": 400,
+      "description": "A merge field is not in the fixed set, or has no value for the recipient."
+    },
+    {
+      "code": "Crm.Email.RecipientNoAddress",
+      "status": 400,
+      "description": "A recipient has no e-mail address."
+    },
+    {
+      "code": "Crm.Email.Unavailable",
+      "status": 409,
+      "description": "The mail module is not installed, so nothing can be sent."
     }
   ],
   "operations": [
@@ -540,6 +585,60 @@
       "permission": "Crm.Activities.Update",
       "tenancy": "tenantScoped",
       "entity": "Activity"
+    },
+    {
+      "operationId": "crmEmailTemplatesList",
+      "method": "GET",
+      "path": "/api/v1/crm/email-templates",
+      "description": "The e-mail templates by name and language (language filters one language, includeInactive=true adds the turned-off ones) and the fixed set of merge fields: lead.name, person.firstName, company.name, opportunity.name, owner.name.",
+      "permission": "Crm.Email.Send",
+      "tenancy": "tenantScoped",
+      "entity": "EmailTemplate"
+    },
+    {
+      "operationId": "crmEmailTemplatesCreate",
+      "method": "POST",
+      "path": "/api/v1/crm/email-templates",
+      "description": "Create a template with a name, a language, a subject and a body that may use the merge fields {{lead.name}}, {{person.firstName}}, {{company.name}}, {{opportunity.name}} and {{owner.name}}; any other field is refused. A name has one template per language.",
+      "permission": "Crm.Email.Templates.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "EmailTemplate"
+    },
+    {
+      "operationId": "crmEmailTemplatesGet",
+      "method": "GET",
+      "path": "/api/v1/crm/email-templates/{templateId}",
+      "description": "One template.",
+      "permission": "Crm.Email.Send",
+      "tenancy": "tenantScoped",
+      "entity": "EmailTemplate"
+    },
+    {
+      "operationId": "crmEmailTemplatesUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/crm/email-templates/{templateId}",
+      "description": "Change a template (JSON Merge Patch) or turn it on or off with active.",
+      "permission": "Crm.Email.Templates.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "EmailTemplate"
+    },
+    {
+      "operationId": "crmEmailsSend",
+      "method": "POST",
+      "path": "/api/v1/crm/emails",
+      "description": "Write to one to twenty people or leads, from a template (the one in the recipient's language, then the tenant's default) or from a subject and body; each recipient gets a message of their own, queued through the mail module inside the same change (a rolled-back change sends nothing) and logged as an email activity on their record and on the opportunity, if named. The From address is the tenant's and Reply-To is the sending user's. A merge field with no value for a recipient refuses the request; nothing is tracked or rewritten. Needs the mail module (409 without it).",
+      "permission": "Crm.Email.Send",
+      "tenancy": "tenantScoped",
+      "entity": "EmailMessage"
+    },
+    {
+      "operationId": "crmEmailsGet",
+      "method": "GET",
+      "path": "/api/v1/crm/emails/{messageId}",
+      "description": "One logged message with its addresses, subject and body.",
+      "permission": "Crm.Email.Read",
+      "tenancy": "tenantScoped",
+      "entity": "EmailMessage"
     },
     {
       "operationId": "crmLeadsList",

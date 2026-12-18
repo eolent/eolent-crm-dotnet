@@ -101,6 +101,9 @@ public sealed class Activity : ITenantScoped, IVersioned
     /// <summary>Who marked it done.</summary>
     public Guid? DoneBy { get; set; }
 
+    /// <summary>For an <c>email</c> activity the logged message (PRD E1).</summary>
+    public Guid? EmailMessageId { get; set; }
+
     /// <summary>When the reminder of a due task was sent; the reminder goes once (PRD A3).</summary>
     [AuditIgnore]
     public DateTimeOffset? ReminderSentAt { get; set; }

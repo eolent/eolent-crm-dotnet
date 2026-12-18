@@ -156,5 +156,50 @@ public sealed class CrmModel : IModuleModel
             e.Property(static x => x.AttendeeKind).HasMaxLength(10).IsRequired();
             e.HasIndex(static x => new { x.TenantId, x.ActivityId, x.AttendeeKind, x.AttendeeId }).IsUnique();
         });
+        modelBuilder.Entity<EmailTemplate>(e =>
+        {
+            e.ToTable("crm_email_templates");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(static x => x.Language).HasMaxLength(10).IsRequired();
+            e.Property(static x => x.Subject).HasMaxLength(255).IsRequired();
+            e.Property(static x => x.Body).HasMaxLength(20_000).IsRequired();
+            e.Property(static x => x.Purpose).HasMaxLength(50);
+            e.Property(static x => x.NameKey).HasMaxLength(100).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.NameKey, x.Language }).IsUnique();
+        });
+        modelBuilder.Entity<EmailThread>(e =>
+        {
+            e.ToTable("crm_email_threads");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.ThreadKey).HasMaxLength(255).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.ThreadKey }).IsUnique();
+        });
+        modelBuilder.Entity<EmailMessage>(e =>
+        {
+            e.ToTable("crm_email_messages");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.MessageId).HasMaxLength(255).IsRequired();
+            e.Property(static x => x.Direction).HasMaxLength(10).IsRequired();
+            e.Property(static x => x.Subject).HasMaxLength(500);
+            e.HasIndex(static x => new { x.TenantId, x.MessageId }).IsUnique();
+            e.HasIndex(static x => new { x.TenantId, x.ThreadId, x.SentAt });
+        });
+        modelBuilder.Entity<EmailParticipant>(e =>
+        {
+            e.ToTable("crm_email_participants");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.Role).HasMaxLength(5).IsRequired();
+            e.Property(static x => x.Address).HasMaxLength(320).IsRequired();
+            e.Property(static x => x.AddressKey).HasMaxLength(320).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.AddressKey });
+            e.HasIndex(static x => new { x.TenantId, x.MessageId });
+            e.HasIndex(static x => new { x.TenantId, x.PersonId });
+            e.HasIndex(static x => new { x.TenantId, x.LeadId });
+        });
     }
 }
