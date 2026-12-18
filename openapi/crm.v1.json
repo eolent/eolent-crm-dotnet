@@ -1075,7 +1075,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Change an activity (JSON Merge Patch); its kind never changes and a logged e-mail is not changed by hand.",
+        "summary": "Change an activity (JSON Merge Patch); its kind never changes, the links change through the links operation, and a logged e-mail is not changed by hand.",
         "x-eolent-permission": "Crm.Activities.Update",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -1109,12 +1109,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "kind": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
                   "subject": {
                     "type": [
                       "string",
@@ -1125,134 +1119,48 @@
                     "type": [
                       "string",
                       "null"
-                    ],
-                    "default": null
+                    ]
                   },
                   "ownerId": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "format": "uuid",
-                    "default": null
+                    "format": "uuid"
+                  },
+                  "location": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "occurredAt": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "format": "date-time",
-                    "default": null
+                    "format": "date-time"
                   },
                   "startsAt": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "format": "date-time",
-                    "default": null
+                    "format": "date-time"
                   },
                   "endsAt": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "format": "date-time",
-                    "default": null
+                    "format": "date-time"
                   },
                   "dueAt": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "format": "date-time",
-                    "default": null
-                  },
-                  "location": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "default": null
-                  },
-                  "links": {
-                    "type": [
-                      "array",
-                      "null"
-                    ],
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "recordId": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "format": "uuid",
-                          "default": null
-                        },
-                        "module": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "default": null
-                        },
-                        "entityType": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "default": null
-                        },
-                        "entityId": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "default": null
-                        }
-                      },
-                      "required": [
-                        "kind"
-                      ]
-                    },
-                    "default": null
-                  },
-                  "attendees": {
-                    "type": [
-                      "array",
-                      "null"
-                    ],
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "id": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "format": "uuid"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "id"
-                      ]
-                    },
-                    "default": null
+                    "format": "date-time"
                   }
                 }
               }
@@ -1261,12 +1169,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "kind": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
                   "subject": {
                     "type": [
                       "string",
@@ -1277,134 +1179,48 @@
                     "type": [
                       "string",
                       "null"
-                    ],
-                    "default": null
+                    ]
                   },
                   "ownerId": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "format": "uuid",
-                    "default": null
+                    "format": "uuid"
+                  },
+                  "location": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "occurredAt": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "format": "date-time",
-                    "default": null
+                    "format": "date-time"
                   },
                   "startsAt": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "format": "date-time",
-                    "default": null
+                    "format": "date-time"
                   },
                   "endsAt": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "format": "date-time",
-                    "default": null
+                    "format": "date-time"
                   },
                   "dueAt": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "format": "date-time",
-                    "default": null
-                  },
-                  "location": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "default": null
-                  },
-                  "links": {
-                    "type": [
-                      "array",
-                      "null"
-                    ],
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "recordId": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "format": "uuid",
-                          "default": null
-                        },
-                        "module": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "default": null
-                        },
-                        "entityType": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "default": null
-                        },
-                        "entityId": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "default": null
-                        }
-                      },
-                      "required": [
-                        "kind"
-                      ]
-                    },
-                    "default": null
-                  },
-                  "attendees": {
-                    "type": [
-                      "array",
-                      "null"
-                    ],
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "id": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "format": "uuid"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "id"
-                      ]
-                    },
-                    "default": null
+                    "format": "date-time"
                   }
                 }
               }
@@ -1413,7 +1229,7 @@
         },
         "responses": {
           "200": {
-            "description": "Change an activity (JSON Merge Patch); its kind never changes and a logged e-mail is not changed by hand.",
+            "description": "Change an activity (JSON Merge Patch); its kind never changes, the links change through the links operation, and a logged e-mail is not changed by hand.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1664,7 +1480,7 @@
             }
           },
           "409": {
-            "description": "Change an activity (JSON Merge Patch); its kind never changes and a logged e-mail is not changed by hand.",
+            "description": "Change an activity (JSON Merge Patch); its kind never changes, the links change through the links operation, and a logged e-mail is not changed by hand.",
             "content": {
               "application/problem+json": {
                 "schema": {

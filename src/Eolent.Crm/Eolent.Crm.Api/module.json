@@ -518,7 +518,7 @@
       "operationId": "crmActivitiesUpdate",
       "method": "PATCH",
       "path": "/api/v1/crm/activities/{activityId}",
-      "description": "Change an activity (JSON Merge Patch); its kind never changes and a logged e-mail is not changed by hand.",
+      "description": "Change an activity (JSON Merge Patch); its kind never changes, the links change through the links operation, and a logged e-mail is not changed by hand.",
       "permission": "Crm.Activities.Update",
       "tenancy": "tenantScoped",
       "entity": "Activity"

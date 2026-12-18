@@ -45,6 +45,9 @@ public sealed record ActivityResponse(
 /// <summary>The envelope of a list of activities.</summary>
 public sealed record ActivityListResponse(IReadOnlyList<ActivityResponse> Items, string? NextCursor, int? TotalCount = null);
 
+/// <summary>Body of <c>crmActivitiesUpdate</c>: every property is optional; links change through <c>crmActivitiesSetLinks</c> and attendees are set when the meeting is created.</summary>
+public sealed record UpdateActivityBody(string? Subject, string? Body, Guid? OwnerId, string? Location, DateTimeOffset? OccurredAt, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, DateTimeOffset? DueAt);
+
 /// <summary>Body of <c>crmActivitiesSetLinks</c>.</summary>
 public sealed record SetLinksBody(IReadOnlyList<LinkInput>? Links);
 
@@ -100,8 +103,8 @@ internal static class ActivityEndpoints
             .Produces<ActivityResponse>(StatusCodes.Status200OK);
         endpoints.MapPatch("/api/v1/crm/activities/{activityId}", (Func<string, HttpContext, ActivityService, Task<IResult>>)UpdateAsync)
             .RequirePermission("Crm.Activities.Update")
-            .EolentOperation(Module, "crmActivitiesUpdate", Tenancy.TenantScoped, "Activity", "Change an activity (JSON Merge Patch); its kind never changes and a logged e-mail is not changed by hand.")
-            .Accepts<NewActivity>("application/merge-patch+json", "application/json")
+            .EolentOperation(Module, "crmActivitiesUpdate", Tenancy.TenantScoped, "Activity", "Change an activity (JSON Merge Patch); its kind never changes, the links change through the links operation, and a logged e-mail is not changed by hand.")
+            .Accepts<UpdateActivityBody>("application/merge-patch+json", "application/json")
             .RequiresIfMatch()
             .ProducesProblem(StatusCodes.Status409Conflict)
             .EmitsETag()
