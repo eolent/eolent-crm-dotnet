@@ -165,7 +165,7 @@ public sealed class LeadService(
         lead.SearchKey = CrmText.SearchKey(name, key, company);
         if (patch.Has("source"))
         {
-            lead.Source = await options.RequireActiveAsync(OptionKinds.LeadSource, CrmText.Clean(patch.Apply("source", null)) ?? "other", "source", cancellationToken).ConfigureAwait(false) ?? "other";
+            lead.Source = await ResolveSourceAsync(CrmText.Clean(patch.Apply("source", null)), cancellationToken).ConfigureAwait(false);
         }
 
         if (patch.Has("ownerId"))
@@ -231,7 +231,7 @@ public sealed class LeadService(
             await RefuseDuplicateAsync(key, null, cancellationToken).ConfigureAwait(false);
         }
 
-        var source = await options.RequireActiveAsync(OptionKinds.LeadSource, CrmText.Clean(request.Source) ?? "other", "source", cancellationToken).ConfigureAwait(false) ?? "other";
+        var source = await ResolveSourceAsync(CrmText.Clean(request.Source), cancellationToken).ConfigureAwait(false);
         var caller = callers.Current?.Id;
         var owner = request.OwnerId is { } given ? await ReadOwnerAsync(given.ToString(), cancellationToken).ConfigureAwait(false) : await DefaultOwnerAsync(caller, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
@@ -257,6 +257,12 @@ public sealed class LeadService(
             UpdatedAt = now,
         };
     }
+
+    // A named source must be an active value; none named is the default of the list (other, or the first active value when the tenant turned other off).
+    private async Task<string> ResolveSourceAsync(string? code, CancellationToken cancellationToken)
+        => code is null
+            ? await options.DefaultCodeAsync(OptionKinds.LeadSource, "source", cancellationToken).ConfigureAwait(false)
+            : await options.RequireActiveAsync(OptionKinds.LeadSource, code, "source", cancellationToken).ConfigureAwait(false) ?? "other";
 
     private LeadStatusChange Change(Lead lead, string? from, string to, string? reason) => new() { Id = ids.NewId(), LeadId = lead.Id, FromStatus = from, ToStatus = to, Reason = reason, At = time.GetUtcNow(), By = callers.Current?.Id };
 

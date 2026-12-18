@@ -51,13 +51,18 @@ public abstract class CrmDataContract
         public Caller? Current { get; } = new Caller(PrincipalKind.User, Ann, TenantA);
     }
 
-    private ServiceProvider NewHost()
+    private ServiceProvider NewHost(TimeProvider? time = null)
     {
         var database = Guid.NewGuid().ToString();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddSingleton<ITenantDirectory, ActiveTenants>();
+        if (time is not null)
+        {
+            services.AddSingleton(time);
+        }
+
         services.AddEolent(m => m.AddModule(new Eolent.Audit.Api.AuditModule()).AddModule(new Eolent.Identity.Api.IdentityModule()).AddModule(new Eolent.Settings.Api.SettingsModule()).AddModule(new CrmModule()));
         services.AddEolentTenancy();
         services.AddEolentAuthorization();
@@ -100,6 +105,56 @@ public abstract class CrmDataContract
         // One lead won, and every loser was told the id of that lead.
         Assert.Single(results.Distinct());
         Assert.NotEqual(Guid.Empty, results[0]);
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+    }
+
+    [Fact]
+    [Trait("requirement", "L1")]
+    public async Task Paging_by_cursor_visits_every_lead_once_even_when_they_share_a_creation_time()
+    {
+        await using var host = NewHost(new FixedClock());
+        var created = new List<Guid>();
+        for (var i = 0; i < 8; i++)
+        {
+            created.Add((await InScopeAsync(host, s => s.CreateAsync(new NewLead("L" + i, null), CancellationToken.None))).Id);
+        }
+
+        // Every lead has the same creation time, so the position after a page is decided by the id alone; the database orders and compares it the same way in both the sort and the condition.
+        var seen = new List<Guid>();
+        LeadPosition? after = null;
+        for (var guard = 0; guard < 10; guard++)
+        {
+            var page = await InScopeAsync(host, s => s.ListAsync(new LeadFilter(null, null, false, null, null), 3, after, CancellationToken.None));
+            seen.AddRange(page.Items.Select(static l => l.Id));
+            if (!page.HasMore)
+            {
+                break;
+            }
+
+            after = new LeadPosition(page.Items[^1].CreatedAt, page.Items[^1].Id);
+        }
+
+        Assert.Equal(8, seen.Count);
+        Assert.Equal(created.Order(), seen.Order());
+        Assert.Equal(8, seen.Distinct().Count());
+    }
+
+    [Fact]
+    [Trait("requirement", "OL1")]
+    public async Task First_reads_of_an_option_list_racing_install_the_defaults_once()
+    {
+        await using var host = NewHost();
+        var counts = await Task.WhenAll(Enumerable.Range(0, 5).Select(async _ =>
+        {
+            using var tenant = AmbientTenantContext.Use(TenantA);
+            await using var scope = host.CreateAsyncScope();
+            return (await scope.ServiceProvider.GetRequiredService<OptionService>().ListAsync(OptionKinds.LeadSource, true, CancellationToken.None)).Count;
+        }));
+        Assert.All(counts, static c => Assert.Equal(6, c));
     }
 
     [Fact]

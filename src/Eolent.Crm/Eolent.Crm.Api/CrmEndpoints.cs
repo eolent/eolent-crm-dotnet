@@ -83,7 +83,7 @@ public static class CrmEndpoints
             .Produces<LeadListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/leads", (Func<HttpContext, LeadService, Task<IResult>>)CreateLeadAsync)
             .RequirePermission("Crm.Leads.Create")
-            .EolentOperation(Module, "crmLeadsCreate", Tenancy.TenantScoped, "Lead", "Create a lead: a name or an e-mail is required. An address that an open lead already has is refused with 409 and the id of that lead.")
+            .EolentOperation(Module, "crmLeadsCreate", Tenancy.TenantScoped, "Lead", "Create a lead: a name or an e-mail is required; with no source the lead gets other, or the first active source when the tenant turned other off. An address that an open lead already has is refused with 409 and the id of that lead.")
             .Idempotent()
             .Accepts<NewLead>("application/json")
             .ProducesProblem(StatusCodes.Status409Conflict)
@@ -173,7 +173,17 @@ public static class CrmEndpoints
 
         // The precondition comes before the body is looked at: a stale or missing If-Match is 412 or 428 whatever the body says.
         context.Request.CheckIfMatch(lead);
-        var body = JsonSerializer.Deserialize<JsonElement>(await ReadBodyAsync(context).ConfigureAwait(false));
+        var raw = await ReadBodyAsync(context).ConfigureAwait(false);
+        JsonElement body;
+        try
+        {
+            body = raw.Length == 0 ? default : JsonSerializer.Deserialize<JsonElement>(raw);
+        }
+        catch (JsonException)
+        {
+            throw new EolentValidationException([new ValidationItem("Eolent.Validation.Malformed")]);
+        }
+
         await service.UpdateAsync(lead, MergePatch.Read(body, LeadService.PatchNames), context.RequestAborted).ConfigureAwait(false);
         context.Response.SetETag(lead);
         return Results.Ok(Show(lead));

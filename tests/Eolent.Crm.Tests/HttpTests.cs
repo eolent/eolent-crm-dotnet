@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -176,5 +177,65 @@ public sealed class HttpTests
         Assert.Equal(HttpStatusCode.Created, lead.StatusCode);
         var (denied, _) = await PostAsync(host.Client(CrmHost.Bob), "/api/v1/crm/options/lead-source", new { code = "x" });
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+    }
+
+    [Fact]
+    [Trait("requirement", "L1")]
+    public async Task Following_the_cursor_gives_every_lead_once()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        for (var i = 0; i < 5; i++)
+        {
+            await PostAsync(ann, "/api/v1/crm/leads", new { name = "L" + i });
+        }
+
+        var names = new System.Collections.Generic.List<string>();
+        string? cursor = null;
+        for (var guard = 0; guard < 10; guard++)
+        {
+            var page = await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/leads?limit=2" + (cursor is null ? string.Empty : "&cursor=" + Uri.EscapeDataString(cursor))));
+            names.AddRange(page.GetProperty("items").EnumerateArray().Select(static i => i.GetProperty("name").GetString()!));
+            cursor = page.TryGetProperty("nextCursor", out var next) && next.ValueKind == System.Text.Json.JsonValueKind.String ? next.GetString() : null;
+            if (cursor is null)
+            {
+                break;
+            }
+        }
+
+        Assert.Equal(5, names.Distinct().Count());
+    }
+
+    [Fact]
+    [Trait("requirement", "X1")]
+    public async Task An_empty_or_malformed_patch_body_is_a_validation_error()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var (_, lead) = await PostAsync(ann, "/api/v1/crm/leads", new { name = "Eve" });
+        var url = "/api/v1/crm/leads/" + lead.GetProperty("id").GetGuid();
+        foreach (var body in new[] { string.Empty, "{not json", "[]", "\"text\"" })
+        {
+            var response = await SendAsync(ann, HttpMethod.Patch, url, ok_etag(lead), body, "application/merge-patch+json");
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains("Eolent.Validation", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    [Trait("requirement", "OL1")]
+    public async Task An_option_update_refuses_empty_names_and_the_default_source_survives_turning_other_off()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var sources = await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/options/lead-source"));
+        var other = sources.GetProperty("items").EnumerateArray().Single(static i => i.GetProperty("code").GetString() == "other");
+        var url = "/api/v1/crm/option-values/" + other.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(ann, HttpMethod.Patch, url, ok_etag(other), "{\"names\":{}}")).StatusCode);
+        var off = await SendAsync(ann, HttpMethod.Patch, url, ok_etag(other), "{\"active\":false}");
+        Assert.Equal(HttpStatusCode.OK, off.StatusCode);
+        var (created, lead) = await PostAsync(ann, "/api/v1/crm/leads", new { name = "Eve" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal("web", lead.GetProperty("source").GetString());
     }
 }

@@ -237,7 +237,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Create a lead: a name or an e-mail is required. An address that an open lead already has is refused with 409 and the id of that lead.",
+        "summary": "Create a lead: a name or an e-mail is required; with no source the lead gets other, or the first active source when the tenant turned other off. An address that an open lead already has is refused with 409 and the id of that lead.",
         "x-eolent-permission": "Crm.Leads.Create",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -338,7 +338,7 @@
         },
         "responses": {
           "201": {
-            "description": "Create a lead: a name or an e-mail is required. An address that an open lead already has is refused with 409 and the id of that lead.",
+            "description": "Create a lead: a name or an e-mail is required; with no source the lead gets other, or the first active source when the tenant turned other off. An address that an open lead already has is refused with 409 and the id of that lead.",
             "content": {
               "application/json": {
                 "schema": {
@@ -501,7 +501,7 @@
             }
           },
           "409": {
-            "description": "Create a lead: a name or an e-mail is required. An address that an open lead already has is refused with 409 and the id of that lead.",
+            "description": "Create a lead: a name or an e-mail is required; with no source the lead gets other, or the first active source when the tenant turned other off. An address that an open lead already has is refused with 409 and the id of that lead.",
             "content": {
               "application/problem+json": {
                 "schema": {

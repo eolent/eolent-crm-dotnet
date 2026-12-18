@@ -326,7 +326,7 @@
       "operationId": "crmLeadsCreate",
       "method": "POST",
       "path": "/api/v1/crm/leads",
-      "description": "Create a lead: a name or an e-mail is required. An address that an open lead already has is refused with 409 and the id of that lead.",
+      "description": "Create a lead: a name or an e-mail is required; with no source the lead gets other, or the first active source when the tenant turned other off. An address that an open lead already has is refused with 409 and the id of that lead.",
       "permission": "Crm.Leads.Create",
       "tenancy": "tenantScoped",
       "entity": "Lead"

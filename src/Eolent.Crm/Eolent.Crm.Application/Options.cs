@@ -100,6 +100,12 @@ public sealed class OptionService(IOptionStore store, IUnitOfWork unit, IAuditTr
         ArgumentNullException.ThrowIfNull(value);
         if (names is not null)
         {
+            // An empty object would replace every name with the code's title without the client meaning it: refuse it (send the names to keep, or leave the property out).
+            if (names.Count == 0 || names.Values.All(string.IsNullOrWhiteSpace))
+            {
+                throw new EolentValidationException([ValidationItem.Invalid("names")]);
+            }
+
             value.Names = NamesJson(names, value.Code);
         }
 
@@ -129,6 +135,18 @@ public sealed class OptionService(IOptionStore store, IUnitOfWork unit, IAuditTr
         var values = await EnsureAsync(kind, cancellationToken).ConfigureAwait(false);
         var found = values.FirstOrDefault(v => v.Active && string.Equals(v.Code, code.Trim(), StringComparison.OrdinalIgnoreCase));
         return found?.Code ?? throw new EolentValidationException([new ValidationItem(CrmErrors.OptionUnknown, path, null, new Dictionary<string, object?> { ["kind"] = kind })]);
+    }
+
+    /// <summary>
+    /// The code a record gets when the client names none (PRD OL1): <c>other</c> when the tenant still has it active, otherwise the first active value of the list; a list with no active value is refused with
+    /// <see cref="CrmErrors.OptionUnknown"/>, because a record cannot get a value that is off.
+    /// </summary>
+    public async Task<string> DefaultCodeAsync(string kind, string path, CancellationToken cancellationToken)
+    {
+        var values = await EnsureAsync(kind, cancellationToken).ConfigureAwait(false);
+        var active = values.Where(static v => v.Active).ToList();
+        return (active.FirstOrDefault(static v => v.Code == "other") ?? active.FirstOrDefault())?.Code
+            ?? throw new EolentValidationException([new ValidationItem(CrmErrors.OptionUnknown, path, null, new Dictionary<string, object?> { ["kind"] = kind })]);
     }
 
     /// <summary>The names of a value as the API shows them.</summary>
