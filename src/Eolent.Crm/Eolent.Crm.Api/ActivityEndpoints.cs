@@ -130,7 +130,7 @@ internal static class ActivityEndpoints
             .EolentOperation(Module, "crmActivitiesDelete", Tenancy.TenantScoped, "Activity", "Delete an activity with its links and attendees. It needs Crm.Activities.Update, and then either Crm.Activities.Delete or being the owner of the task or note; a logged e-mail is never deleted this way.")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status204NoContent);
-        endpoints.MapGet("/api/v1/crm/timeline", (Func<HttpContext, ActivityService, ListCursorCodec, Task<IResult>>)TimelineAsync)
+        endpoints.MapGet("/api/v1/crm/timeline", (Func<HttpContext, ActivityService, ListCursorCodec, Eolent.Kernel.Authorization.ICallerAccessor, Eolent.Kernel.Authorization.IPermissionChecker, Task<IResult>>)TimelineAsync)
             .RequirePermission("Crm.Activities.Read")
             .EolentOperation(Module, "crmTimelineList", Tenancy.TenantScoped, "Activity", "The timeline of one record, newest first: its activities, and for a lead its status changes and for an opportunity its stage changes (logged e-mail, signals, lifecycle changes and conversions join the timeline with the steps that build them). filter[record] is required (lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>).")
             .EolentList(TimelineSpec)
@@ -275,13 +275,16 @@ internal static class ActivityEndpoints
         return Results.Json(new ActivityListResponse([.. page.Items.Select(static a => Show(a))], next, total));
     }
 
-    private static async Task<IResult> TimelineAsync(HttpContext context, ActivityService service, ListCursorCodec codec)
+    private static async Task<IResult> TimelineAsync(HttpContext context, ActivityService service, ListCursorCodec codec, Eolent.Kernel.Authorization.ICallerAccessor callers, Eolent.Kernel.Authorization.IPermissionChecker permissions)
     {
         var request = ListQueryParser.Parse(context.Request, TimelineSpec);
         var record = One(request, "record") is { } r ? CheckRecord(r) : throw new EolentValidationException([ValidationItem.Required("filter[record]")]);
         var after = Position(codec, request, TimelineCursor);
         var page = await service.TimelineAsync(record, request.Limit, after, context.RequestAborted).ConfigureAwait(false);
+
+        // Without Crm.Email.Read a logged e-mail shows as an entry without its subject (PRD A5).
+        var mayRead = callers.Current is { } caller && await permissions.HasAsync(caller, "Crm.Email.Read", context.RequestAborted).ConfigureAwait(false);
         string? next = page.HasMore ? codec.Encode(TimelineCursor, request, [MergePatch.Stamp(page.Items[^1].At), page.Items[^1].Id.ToString(), page.Items[^1].Rank.ToString(CultureInfo.InvariantCulture)]) : null;
-        return Results.Json(new TimelineResponse([.. page.Items.Select(static i => new TimelineItemResponse(i.Type, i.Id, i.At, i.Kind, i.Subject, i.From, i.To, i.Reason, i.By))], next));
+        return Results.Json(new TimelineResponse([.. page.Items.Select(i => new TimelineItemResponse(i.Type, i.Id, i.At, i.Kind, i.Kind == ActivityKinds.Email && !mayRead ? null : i.Subject, i.From, i.To, i.Reason, i.By))], next));
     }
 }

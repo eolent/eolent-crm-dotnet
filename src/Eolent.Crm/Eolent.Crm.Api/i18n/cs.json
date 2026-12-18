@@ -38,5 +38,13 @@
   "Crm.Activities.RecordInvalid.Title": "Záznam neexistuje",
   "Crm.Activities.RecordInvalid.Detail": "Propojte aktivitu se záznamy, které existují.",
   "Crm.Mail.TaskReminder.Subject": "Termín úkolu: {subject}",
-  "Crm.Mail.TaskReminder.Body": "Váš úkol „{subject}“ má termín {dueAt}."
+  "Crm.Mail.TaskReminder.Body": "Váš úkol „{subject}“ má termín {dueAt}.",
+  "Crm.Email.TemplateNameTaken.Title": "Název šablony je obsazený",
+  "Crm.Email.TemplateNameTaken.Detail": "Šablona s názvem {name} v tomto jazyce už existuje.",
+  "Crm.Email.FieldInvalid.Title": "Pole šablony nelze vyplnit",
+  "Crm.Email.FieldInvalid.Detail": "Použijte jen pevná pole a jen tehdy, má-li je příjemce vyplněná.",
+  "Crm.Email.RecipientNoAddress.Title": "Příjemce nemá adresu",
+  "Crm.Email.RecipientNoAddress.Detail": "Nejdřív příjemci doplňte e-mailovou adresu.",
+  "Crm.Email.Unavailable.Title": "E-mail není k dispozici",
+  "Crm.Email.Unavailable.Detail": "K odesílání e-mailů nainstalujte modul mail."
 }

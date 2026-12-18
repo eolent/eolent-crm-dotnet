@@ -135,6 +135,7 @@ public static class CrmEndpoints
             .Produces<OptionResponse>(StatusCodes.Status200OK);
         OpportunityEndpoints.Map(endpoints);
         ActivityEndpoints.Map(endpoints);
+        EmailEndpoints.Map(endpoints);
         return endpoints;
     }
 
