@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Eolent.Crm</RootNamespace>
+    <Description>The Eolent Crm module: install this package and add CrmModule.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Eolent.Crm.Api\Eolent.Crm.Api.csproj" />
+    <ProjectReference Include="..\Eolent.Crm.Application\Eolent.Crm.Application.csproj" />
+    <ProjectReference Include="..\Eolent.Crm.Contracts\Eolent.Crm.Contracts.csproj" />
+    <ProjectReference Include="..\Eolent.Crm.Domain\Eolent.Crm.Domain.csproj" />
+    <ProjectReference Include="..\Eolent.Crm.Infrastructure\Eolent.Crm.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

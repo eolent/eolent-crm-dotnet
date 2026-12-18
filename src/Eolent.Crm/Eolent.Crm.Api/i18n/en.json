@@ -1,0 +1,16 @@
+{
+  "Crm.Leads.Duplicate.Title": "A lead with this address exists",
+  "Crm.Leads.Duplicate.Detail": "An open lead already has this e-mail address (lead {existingId}).",
+  "Crm.Leads.StatusInvalid.Title": "The status cannot be set",
+  "Crm.Leads.StatusInvalid.Detail": "A lead cannot move from {from} to {to}.",
+  "Crm.Leads.Final.Title": "The lead is final",
+  "Crm.Leads.Final.Detail": "A converted or merged lead never changes.",
+  "Crm.Options.Unknown.Title": "Unknown value",
+  "Crm.Options.Unknown.Detail": "The value is not an active value of the list {kind}.",
+  "Crm.Options.CodeTaken.Title": "The code is taken",
+  "Crm.Options.CodeTaken.Detail": "The list already has a value with the code {code}.",
+  "Crm.Owner.Invalid.Title": "The owner is not valid",
+  "Crm.Owner.Invalid.Detail": "Choose an active user as the owner.",
+  "Crm.Request.Conflict.Title": "Someone else changed the same data",
+  "Crm.Request.Conflict.Detail": "Repeat the request."
+}

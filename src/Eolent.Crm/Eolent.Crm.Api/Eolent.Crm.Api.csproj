@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Eolent.Crm.Api</RootNamespace>
+    <Description>The Crm module: its manifest, its registration and its operations.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Eolent.Kernel.AspNetCore" />
+    <PackageReference Include="Eolent.Kernel" />
+    <PackageReference Include="Eolent.Kernel.Data" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="module.json" />
+    <EmbeddedResource Include="i18n\*.json" LogicalName="i18n/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Eolent.Crm.Application\Eolent.Crm.Application.csproj" />
+    <ProjectReference Include="..\Eolent.Crm.Contracts\Eolent.Crm.Contracts.csproj" />
+    <ProjectReference Include="..\Eolent.Crm.Infrastructure\Eolent.Crm.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

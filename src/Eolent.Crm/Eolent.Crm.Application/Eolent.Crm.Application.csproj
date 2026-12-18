@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Eolent.Crm.Application</RootNamespace>
+    <Description>Use cases of the Crm module.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Eolent.Kernel" />
+    <PackageReference Include="Eolent.Kernel.Validation" />
+    <PackageReference Include="Eolent.Identity.Contracts" />
+    <ProjectReference Include="..\Eolent.Crm.Contracts\Eolent.Crm.Contracts.csproj" />
+    <ProjectReference Include="..\Eolent.Crm.Domain\Eolent.Crm.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

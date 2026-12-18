@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Eolent.Crm.Contracts</RootNamespace>
+    <Description>What other modules may use of the Crm module: lookups by id, many ids and search (ADR 0009).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+  </ItemGroup>
+
+</Project>

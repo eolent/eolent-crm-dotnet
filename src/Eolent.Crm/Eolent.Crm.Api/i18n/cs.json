@@ -1,0 +1,16 @@
+{
+  "Crm.Leads.Duplicate.Title": "Lead s touto adresou už existuje",
+  "Crm.Leads.Duplicate.Detail": "Otevřený lead už má tuto e-mailovou adresu (lead {existingId}).",
+  "Crm.Leads.StatusInvalid.Title": "Stav nelze nastavit",
+  "Crm.Leads.StatusInvalid.Detail": "Lead nelze přesunout ze stavu {from} do stavu {to}.",
+  "Crm.Leads.Final.Title": "Lead je uzavřený",
+  "Crm.Leads.Final.Detail": "Převedený nebo sloučený lead se už nemění.",
+  "Crm.Options.Unknown.Title": "Neznámá hodnota",
+  "Crm.Options.Unknown.Detail": "Hodnota není aktivní hodnotou seznamu {kind}.",
+  "Crm.Options.CodeTaken.Title": "Kód je obsazený",
+  "Crm.Options.CodeTaken.Detail": "Seznam už má hodnotu s kódem {code}.",
+  "Crm.Owner.Invalid.Title": "Vlastník není platný",
+  "Crm.Owner.Invalid.Detail": "Vyberte aktivního uživatele jako vlastníka.",
+  "Crm.Request.Conflict.Title": "Stejná data změnil někdo jiný",
+  "Crm.Request.Conflict.Detail": "Zopakujte požadavek."
+}
