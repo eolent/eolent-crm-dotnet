@@ -243,4 +243,21 @@ public abstract class CrmDataContract
         Assert.Equal(1, outcomes.Count(static o => o == "created"));
         Assert.All(outcomes.Where(static o => o != "created"), static o => Assert.Equal(CrmErrors.PipelineNameTaken, o));
     }
+
+    [Fact]
+    [Trait("requirement", "O5")]
+    public async Task Replacing_a_contact_with_the_same_person_and_a_new_role_edits_the_row()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var parties = scope.ServiceProvider.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>();
+        var company = (await parties.CreateCompanyAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewCompany("Acme", "legalEntity"), CancellationToken.None)).Id;
+        var person = (await parties.CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson("Eve", "Adams"), CancellationToken.None)).Id;
+        var service = scope.ServiceProvider.GetRequiredService<OpportunityService>();
+        var view = await service.CreateAsync(new NewOpportunity("Deal", CompanyId: company, Contacts: [new ContactInput(person, "buyer")]), CancellationToken.None);
+        await service.ReplaceContactsAsync(view.Opportunity, [new ContactInput(person, "sponsor")], CancellationToken.None);
+        var after = await service.ViewAsync(await service.GetRequiredAsync(view.Opportunity.Id, CancellationToken.None), CancellationToken.None);
+        Assert.Equal("sponsor", Assert.Single(after.Contacts).Role);
+    }
 }

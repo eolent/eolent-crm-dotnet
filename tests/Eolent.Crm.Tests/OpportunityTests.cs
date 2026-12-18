@@ -170,6 +170,10 @@ public sealed class OpportunityTests
         Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
         Assert.Equal(0, after.GetProperty("documents").GetArrayLength());
         Assert.Equal(1, after.GetProperty("contacts").GetArrayLength());
+        var (reroled, edited) = await SendAsync(ann, HttpMethod.Put, url + "/contacts", after, new { contacts = new[] { new { personId = person, role = "sponsor" } } });
+        Assert.Equal(HttpStatusCode.OK, reroled.StatusCode);
+        Assert.Equal("sponsor", edited.GetProperty("contacts")[0].GetProperty("role").GetString());
+        after = edited;
         var (badContact, _) = await SendAsync(ann, HttpMethod.Put, url + "/contacts", after, new { contacts = new[] { new { personId = Guid.NewGuid(), role = "x" } } });
         Assert.Equal(HttpStatusCode.BadRequest, badContact.StatusCode);
         var (twice, _) = await SendAsync(ann, HttpMethod.Put, url + "/contacts", after, new { contacts = new[] { new { personId = person, role = "a" }, new { personId = person, role = "b" } } });
@@ -196,5 +200,21 @@ public sealed class OpportunityTests
         var first = await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/opportunities?limit=2"));
         var next = await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/opportunities?limit=2&cursor=" + Uri.EscapeDataString(first.GetProperty("nextCursor").GetString()!)));
         Assert.Single(next.GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
+    [Trait("requirement", "O1")]
+    public async Task The_first_pipeline_created_leaves_sales_in_place_and_a_stage_that_opens_again_gets_a_probability()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        await PostAsync(ann, "/api/v1/crm/pipelines", new { name = "Partners", stages = new object[] { new { name = "a", kind = "open" }, new { name = "b", kind = "won" }, new { name = "c", kind = "lost" }, new { name = "d", kind = "lost" } } });
+        var list = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/pipelines"))).GetProperty("items");
+        Assert.Contains(list.EnumerateArray(), static p => p.GetProperty("name").GetString() == "sales");
+        var partners = list.EnumerateArray().Single(static p => p.GetProperty("name").GetString() == "Partners");
+        var d = partners.GetProperty("stages").EnumerateArray().Single(static s => s.GetProperty("name").GetString() == "d");
+        var (_, opened) = await SendAsync(ann, HttpMethod.Patch, "/api/v1/crm/pipeline-stages/" + d.GetProperty("id").GetGuid(), d, new { kind = "open" });
+        Assert.Equal("open", opened.GetProperty("kind").GetString());
+        Assert.Equal(50, opened.GetProperty("probability").GetInt32());
     }
 }
