@@ -132,7 +132,7 @@ internal static class ActivityEndpoints
             .Produces(StatusCodes.Status204NoContent);
         endpoints.MapGet("/api/v1/crm/timeline", (Func<HttpContext, ActivityService, ListCursorCodec, Task<IResult>>)TimelineAsync)
             .RequirePermission("Crm.Activities.Read")
-            .EolentOperation(Module, "crmTimelineList", Tenancy.TenantScoped, "Activity", "The timeline of one record, newest first: its activities, and for a lead its status changes and for an opportunity its stage changes. filter[record] is required (lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>).")
+            .EolentOperation(Module, "crmTimelineList", Tenancy.TenantScoped, "Activity", "The timeline of one record, newest first: its activities, and for a lead its status changes and for an opportunity its stage changes (logged e-mail, signals, lifecycle changes and conversions join the timeline with the steps that build them). filter[record] is required (lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>).")
             .EolentList(TimelineSpec)
             .Produces<TimelineResponse>(StatusCodes.Status200OK);
     }

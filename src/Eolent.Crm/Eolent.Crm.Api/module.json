@@ -742,7 +742,7 @@
       "operationId": "crmTimelineList",
       "method": "GET",
       "path": "/api/v1/crm/timeline",
-      "description": "The timeline of one record, newest first: its activities, and for a lead its status changes and for an opportunity its stage changes. filter[record] is required (lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>).",
+      "description": "The timeline of one record, newest first: its activities, and for a lead its status changes and for an opportunity its stage changes (logged e-mail, signals, lifecycle changes and conversions join the timeline with the steps that build them). filter[record] is required (lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>).",
       "permission": "Crm.Activities.Read",
       "tenancy": "tenantScoped",
       "entity": "Activity"

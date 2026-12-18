@@ -38,6 +38,7 @@ public sealed class CrmHost : IAsyncDisposable
     public static readonly Guid Carol = Guid.Parse("c0000000-0000-4000-8000-000000000003");
     public static readonly Guid Ghost = Guid.Parse("9d000000-0000-4000-8000-00000000000d");
     public static readonly Guid Dan = Guid.Parse("d0000000-0000-4000-8000-000000000007");
+    public static readonly Guid NoMail = Guid.Parse("e0000000-0000-4000-8000-000000000008");
     public static readonly Guid Robot = Guid.Parse("f0000000-0000-4000-8000-000000000006");
 
     private readonly WebApplication _app;
@@ -60,7 +61,7 @@ public sealed class CrmHost : IAsyncDisposable
             => Task.FromResult<IReadOnlyList<Guid>>([]);
 
         public Task<IReadOnlyList<PrincipalContact>> GetContactsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<PrincipalContact>>([.. ids.Where(static id => id != Ghost).Select(static id => new PrincipalContact(id, id.ToString("N")[..8] + "@example.test", null))]);
+            => Task.FromResult<IReadOnlyList<PrincipalContact>>([.. ids.Where(static id => id != Ghost).Select(static id => new PrincipalContact(id, id == NoMail ? string.Empty : id.ToString("N")[..8] + "@example.test", null))]);
     }
 
     public sealed class Mailbox : IMailSender
@@ -145,28 +146,18 @@ public sealed class CrmHost : IAsyncDisposable
 
     public Task<int> RunRemindersAsync() => InScopeAsync(sp => sp.GetRequiredService<ActivityService>().RunRemindersAsync(sp.GetRequiredService<IActivityReminders>(), 100, CancellationToken.None));
 
-    /// <summary>Runs the reminders with a sender that throws on the second message, then reports how many tasks are still due and unmarked.</summary>
-    public Task<int> RunFailingRemindersAsync() => InScopeAsync(async sp =>
-    {
-        var service = sp.GetRequiredService<ActivityService>();
-        try
-        {
-            await service.RunRemindersAsync(new FailingReminders(), 100, CancellationToken.None);
-        }
-        catch (InvalidOperationException)
-        {
-        }
-
-        return 0;
-    });
+    /// <summary>Runs the reminders with a sender that throws on the second message and returns how many were reminded.</summary>
+    public Task<int> RunFailingRemindersAsync() => InScopeAsync(sp => sp.GetRequiredService<ActivityService>().RunRemindersAsync(new FailingReminders(), 100, CancellationToken.None));
 
     private sealed class FailingReminders : IActivityReminders
     {
         private int _sent;
 
-        public Task SendAsync(Eolent.Crm.Domain.Activity task, CancellationToken cancellationToken)
-            => ++_sent == 2 ? throw new InvalidOperationException("mail failed") : Task.CompletedTask;
+        public Task<bool> SendAsync(Eolent.Crm.Domain.Activity task, CancellationToken cancellationToken)
+            => ++_sent == 2 ? throw new InvalidOperationException("mail failed") : Task.FromResult(true);
     }
+
+    public Task<int> DueTaskCountAsync() => InScopeAsync(async sp => (await sp.GetRequiredService<IActivityStore>().GetDueTasksAsync(DateTimeOffset.UtcNow, 100, CancellationToken.None)).Count);
 
     public HttpClient Client(Guid subject, Guid? onBehalfOf = null)
     {

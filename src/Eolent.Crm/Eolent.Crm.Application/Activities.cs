@@ -147,7 +147,8 @@ public sealed class ActivityService(
     IOutbox outbox,
     IAuditTrail audit,
     IIdGenerator ids,
-    TimeProvider time)
+    TimeProvider time,
+    Microsoft.Extensions.Logging.ILogger<ActivityService> log)
 {
     /// <summary>The names an activity patch may carry.</summary>
     public static IReadOnlyList<string> PatchNames { get; } = ["subject", "body", "ownerId", "location", "occurredAt", "startsAt", "endsAt", "dueAt"];
@@ -337,9 +338,10 @@ public sealed class ActivityService(
     }
 
     /// <summary>
-    /// Queues the reminder of each task that has become due, once per task (PRD A3), and returns how many were handled; run by the job <c>Crm.Reminders.Run</c>. The mark and the queued mail are one
-    /// atomic change: the mail module's sender adds the message to the same unit of work (spec/mail.md section 3), and everything is committed once at the end. If a send throws partway, nothing
-    /// is saved, no task is marked and no message exists, so the retry starts clean and no reminder goes twice.
+    /// Reminds the owner of each task that has become due, once per task (PRD A3), and returns how many were reminded; run by the job <c>Crm.Reminders.Run</c>. A task is marked only when a message was
+    /// queued: without an address, without the mail module or without text it stays unmarked, so it is reminded once mail works. The mark and the queued message are one change in the unit of work (the mail
+    /// module's sender adds the message to it, spec/mail.md section 3), committed once at the end. A task whose send fails is skipped and retried by the next run; the others go on. The log holds the task id
+    /// and a generic reason, never an address or text.
     /// </summary>
     public async Task<int> RunRemindersAsync(IActivityReminders reminders, int max, CancellationToken cancellationToken)
     {
@@ -348,9 +350,20 @@ public sealed class ActivityService(
         var handled = 0;
         foreach (var task in await store.GetDueTasksAsync(now, max, cancellationToken).ConfigureAwait(false))
         {
-            task.ReminderSentAt = now;
-            await reminders.SendAsync(task, cancellationToken).ConfigureAwait(false);
-            handled++;
+            try
+            {
+                if (await reminders.SendAsync(task, cancellationToken).ConfigureAwait(false))
+                {
+                    task.ReminderSentAt = now;
+                    handled++;
+                }
+            }
+#pragma warning disable CA1031 // A failing task must not block the others; it is retried by the next run.
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+            {
+                ReminderFailed(log, task.Id, null);
+            }
         }
 
         if (handled > 0)
@@ -360,6 +373,9 @@ public sealed class ActivityService(
 
         return handled;
     }
+
+    private static readonly Action<Microsoft.Extensions.Logging.ILogger, Guid, Exception?> ReminderFailed = Microsoft.Extensions.Logging.LoggerMessage.Define<Guid>(
+        Microsoft.Extensions.Logging.LogLevel.Warning, new Microsoft.Extensions.Logging.EventId(1, nameof(ReminderFailed)), "The reminder of task {TaskId} could not be queued; it is retried by the next run.");
 
     private static string KeyOf(LinkInput link) => RecordKinds.Key(link.Kind!, link.RecordId, link.Module?.Trim(), link.EntityType?.Trim(), link.EntityId?.Trim());
 
@@ -577,15 +593,15 @@ public sealed class ActivityService(
 /// <summary>Sends the reminder of a due task.</summary>
 public interface IActivityReminders
 {
-    /// <summary>Queues the reminder of <paramref name="task"/>.</summary>
-    Task SendAsync(Activity task, CancellationToken cancellationToken);
+    /// <summary>Queues the reminder of <paramref name="task"/>; false when no message was queued (no address, no text, no mail).</summary>
+    Task<bool> SendAsync(Activity task, CancellationToken cancellationToken);
 }
 
 /// <summary>Queues the reminder e-mail of a due task to its owner (PRD A3), once: the key is the task's id. Without the mail module the sender refuses quietly. The text holds the subject the owner wrote, never a record's data.</summary>
 public sealed class ActivityReminders(IMailSender mail, IPrincipalDirectory directory, IMessageLocalizer localizer, IDefaultCultureProvider cultures, ITenantContext tenants) : IActivityReminders
 {
     /// <inheritdoc />
-    public async Task SendAsync(Activity task, CancellationToken cancellationToken)
+    public async Task<bool> SendAsync(Activity task, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(task);
         var tenantId = tenants.CurrentTenantId;
@@ -603,17 +619,21 @@ public sealed class ActivityReminders(IMailSender mail, IPrincipalDirectory dire
         var body = localizer.Localize("Crm.Mail.TaskReminder.Body", context, arguments)?.Text;
         if (subject is null || body is null)
         {
-            return;
+            return false;
         }
 
+        var queued = false;
         var html = "<p>" + WebUtility.HtmlEncode(body).Replace("\n", "<br>", StringComparison.Ordinal) + "</p>";
         foreach (var contact in await directory.GetContactsAsync([task.OwnerId], cancellationToken).ConfigureAwait(false))
         {
             if (!string.IsNullOrEmpty(contact.Email))
             {
-                await mail.QueueAsync(new MailMessage(string.Create(CultureInfo.InvariantCulture, $"crm:task-reminder:{task.Id:N}"), [contact.Email], subject, body, html), cancellationToken).ConfigureAwait(false);
+                var result = await mail.QueueAsync(new MailMessage(string.Create(CultureInfo.InvariantCulture, $"crm:task-reminder:{task.Id:N}"), [contact.Email], subject, body, html), cancellationToken).ConfigureAwait(false);
+                queued |= result is MailQueueResult.Queued or MailQueueResult.AlreadyQueued;
             }
         }
+
+        return queued;
     }
 }
 

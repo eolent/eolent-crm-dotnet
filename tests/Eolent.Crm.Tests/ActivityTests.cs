@@ -137,7 +137,7 @@ public sealed class ActivityTests
 
     [Fact]
     [Trait("requirement", "A3")]
-    public async Task A_failure_partway_through_the_reminders_marks_nothing_so_the_retry_sends_every_one()
+    public async Task One_task_failing_does_not_block_the_others_and_is_retried_by_the_next_run()
     {
         await using var host = new CrmHost();
         var ann = host.Client(CrmHost.Ann);
@@ -148,9 +148,38 @@ public sealed class ActivityTests
             await PostAsync(ann, "/api/v1/crm/activities", new { kind = "task", subject, dueAt = "2020-01-01T10:00:00Z", ownerId = CrmHost.Ann, links });
         }
 
-        await host.RunFailingRemindersAsync();
-        Assert.Equal(3, await host.RunRemindersAsync());
-        Assert.Equal(3, host.Mail.Sent.Count(static m => m.Key.StartsWith("crm:task-reminder:", StringComparison.Ordinal)));
+        Assert.Equal(2, await host.RunFailingRemindersAsync());
+        Assert.Equal(1, await host.RunRemindersAsync());
+        Assert.Equal(1, host.Mail.Sent.Count(static m => m.Key.StartsWith("crm:task-reminder:", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    [Trait("requirement", "A3")]
+    public async Task A_task_whose_owner_has_no_address_is_not_marked_so_it_is_reminded_once_mail_works()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var lead = await LeadAsync(ann, "lena@example.test");
+        await PostAsync(ann, "/api/v1/crm/activities", new { kind = "task", subject = "x", dueAt = "2020-01-01T10:00:00Z", ownerId = CrmHost.NoMail, links = new[] { new { kind = "lead", recordId = lead } } });
+        Assert.Equal(0, await host.RunRemindersAsync());
+        Assert.Equal(0, await host.RunRemindersAsync());
+        Assert.Empty(host.Mail.Sent);
+        Assert.Equal(1, await host.DueTaskCountAsync());
+    }
+
+    [Fact]
+    [Trait("requirement", "A2")]
+    public async Task A_link_or_attendee_that_does_not_exist_is_refused_with_400_and_its_own_code()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var (response, body) = await PostAsync(ann, "/api/v1/crm/activities", new { kind = "note", subject = "x", links = new[] { new { kind = "lead", recordId = Guid.NewGuid() } } });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Crm.Activities.RecordInvalid", body.ToString(), StringComparison.Ordinal);
+        var lead = await LeadAsync(ann, "lena@example.test");
+        var (response2, body2) = await PostAsync(ann, "/api/v1/crm/activities", new { kind = "meeting", subject = "x", startsAt = "2026-12-20T09:00:00Z", endsAt = "2026-12-20T10:00:00Z", links = new[] { new { kind = "lead", recordId = lead } }, attendees = new[] { new { kind = "person", id = Guid.NewGuid() } } });
+        Assert.Equal(HttpStatusCode.BadRequest, response2.StatusCode);
+        Assert.Contains("Crm.Activities.RecordInvalid", body2.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -7721,7 +7721,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "The timeline of one record, newest first: its activities, and for a lead its status changes and for an opportunity its stage changes. filter[record] is required (lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>).",
+        "summary": "The timeline of one record, newest first: its activities, and for a lead its status changes and for an opportunity its stage changes (logged e-mail, signals, lifecycle changes and conversions join the timeline with the steps that build them). filter[record] is required (lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>).",
         "x-eolent-permission": "Crm.Activities.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -7772,7 +7772,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The timeline of one record, newest first: its activities, and for a lead its status changes and for an opportunity its stage changes. filter[record] is required (lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>).",
+            "description": "The timeline of one record, newest first: its activities, and for a lead its status changes and for an opportunity its stage changes (logged e-mail, signals, lifecycle changes and conversions join the timeline with the steps that build them). filter[record] is required (lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>).",
             "content": {
               "application/json": {
                 "schema": {
