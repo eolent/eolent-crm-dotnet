@@ -120,8 +120,8 @@ jobs:
     env:
       HUB_REF: 84373180a041e6e2d504b6ca7987627e21674552
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: eolent/eolent
           ref: ${{ env.HUB_REF }}
