@@ -121,5 +121,40 @@ public sealed class CrmModel : IModuleModel
             e.HasIndex(static x => new { x.TenantId, x.OpportunityId, x.ChangedAt });
             e.HasIndex(static x => new { x.TenantId, x.ToStageId, x.ChangedAt });
         });
+        modelBuilder.Entity<Activity>(e =>
+        {
+            e.ToTable("crm_activities");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.Kind).HasMaxLength(10).IsRequired();
+            e.Property(static x => x.Subject).HasMaxLength(255).IsRequired();
+            e.Property(static x => x.SearchKey).HasMaxLength(255);
+            e.Property(static x => x.Body).HasMaxLength(10_000);
+            e.Property(static x => x.Location).HasMaxLength(255);
+            e.HasIndex(static x => new { x.TenantId, x.OwnerId, x.DoneAt, x.DueAt });
+            e.HasIndex(static x => new { x.TenantId, x.At });
+            e.HasIndex(static x => new { x.TenantId, x.Kind, x.DoneAt, x.ReminderSentAt });
+        });
+        modelBuilder.Entity<ActivityLink>(e =>
+        {
+            e.ToTable("crm_activity_links");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.RecordKind).HasMaxLength(20).IsRequired();
+            e.Property(static x => x.Module).HasMaxLength(100);
+            e.Property(static x => x.EntityType).HasMaxLength(100);
+            e.Property(static x => x.EntityId).HasMaxLength(128);
+            e.Property(static x => x.RecordKey).HasMaxLength(400).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.ActivityId, x.RecordKey }).IsUnique();
+            e.HasIndex(static x => new { x.TenantId, x.RecordKey });
+        });
+        modelBuilder.Entity<ActivityAttendee>(e =>
+        {
+            e.ToTable("crm_activity_attendees");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.AttendeeKind).HasMaxLength(10).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.ActivityId, x.AttendeeKind, x.AttendeeId }).IsUnique();
+        });
     }
 }

@@ -85,6 +85,15 @@ public static class CrmEvents
 
     /// <summary>An opportunity moved to another stage.</summary>
     public const string OpportunityStageChanged = "crm.opportunity.stage-changed";
+
+    /// <summary>An activity was created.</summary>
+    public const string ActivityCreated = "crm.activity.created";
+
+    /// <summary>An activity was changed, linked again, done or opened again.</summary>
+    public const string ActivityUpdated = "crm.activity.updated";
+
+    /// <summary>An activity was deleted.</summary>
+    public const string ActivityDeleted = "crm.activity.deleted";
 }
 
 /// <summary>The lead use cases (PRD L1, L2, L4, L6, L7, X1, X4).</summary>

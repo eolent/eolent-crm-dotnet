@@ -63,7 +63,7 @@ public abstract class CrmDataContract
             services.AddSingleton(time);
         }
 
-        services.AddEolent(m => m.AddModule(new Eolent.Audit.Api.AuditModule()).AddModule(new Eolent.Identity.Api.IdentityModule()).AddModule(new Eolent.Settings.Api.SettingsModule()).AddModule(new Eolent.Parties.Api.PartiesModule()).AddModule(new CrmModule()));
+        services.AddEolent(m => m.AddModule(new Eolent.Audit.Api.AuditModule()).AddModule(new Eolent.Identity.Api.IdentityModule()).AddModule(new Eolent.Settings.Api.SettingsModule()).AddModule(new Eolent.Jobs.Api.JobsModule()).AddModule(new Eolent.Parties.Api.PartiesModule()).AddModule(new CrmModule()));
         services.AddEolentTenancy();
         services.AddEolentAuthorization();
         services.AddEolentData<Context>((_, options) => UseProvider(options, database));
@@ -259,5 +259,43 @@ public abstract class CrmDataContract
         await service.ReplaceContactsAsync(view.Opportunity, [new ContactInput(person, "sponsor")], CancellationToken.None);
         var after = await service.ViewAsync(await service.GetRequiredAsync(view.Opportunity.Id, CancellationToken.None), CancellationToken.None);
         Assert.Equal("sponsor", Assert.Single(after.Contacts).Role);
+    }
+
+    [Fact]
+    [Trait("requirement", "A2")]
+    [Trait("requirement", "A5")]
+    public async Task Links_are_unique_per_activity_and_the_timeline_pages_through_equal_times()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var owner = Guid.NewGuid();
+        var service = scope.ServiceProvider.GetRequiredService<ActivityService>();
+        var at = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var link = new LinkInput("external", null, "orders", "Order", "7");
+        for (var i = 0; i < 5; i++)
+        {
+            await service.CreateAsync(new NewActivity("note", "n" + i, OwnerId: owner, OccurredAt: at, Links: [link, link]), CancellationToken.None);
+        }
+
+        var seen = new HashSet<Guid>();
+        ActivityPosition? after = null;
+        while (true)
+        {
+            var page = await service.TimelineAsync("external:orders:Order:7", 2, after, CancellationToken.None);
+            foreach (var item in page.Items)
+            {
+                Assert.True(seen.Add(item.Id));
+            }
+
+            if (!page.HasMore)
+            {
+                break;
+            }
+
+            after = new ActivityPosition(page.Items[^1].At, page.Items[^1].Id, page.Items[^1].Rank);
+        }
+
+        Assert.Equal(5, seen.Count);
     }
 }

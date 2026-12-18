@@ -3,6 +3,7 @@ using Eolent.Crm.Application;
 using Eolent.Crm.Contracts;
 using Eolent.Crm.Infrastructure;
 using Eolent.Kernel.Data;
+using Eolent.Kernel.Jobs;
 using Eolent.Kernel.Modules;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -30,6 +31,10 @@ public sealed class CrmModule : EolentModule
         services.TryAddScoped<PipelineService>();
         services.TryAddScoped<IOpportunityStore, EfOpportunityStore>();
         services.TryAddScoped<OpportunityService>();
+        services.TryAddScoped<IActivityStore, EfActivityStore>();
+        services.TryAddScoped<ActivityService>();
+        services.TryAddScoped<ActivityReminders>();
+        services.AddEolentJob<RemindersJob>(RemindersJob.Name);
 
         // Other modules use this one only through its Contracts project (ADR 0009).
         services.TryAddScoped<ICrm>(static provider => provider.GetRequiredService<LeadService>());

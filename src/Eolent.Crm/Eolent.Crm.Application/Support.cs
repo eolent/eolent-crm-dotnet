@@ -52,6 +52,18 @@ public static class CrmErrors
     /// <summary>The stage has opportunities, so its kind cannot change (PRD O4): 409.</summary>
     public const string StageInUse = "Crm.Stages.InUse";
 
+    /// <summary>Only a task can be marked done (PRD A3): 422.</summary>
+    public const string NotATask = "Crm.Activities.NotATask";
+
+    /// <summary>A logged e-mail is not changed or deleted by hand (PRD A6): 409.</summary>
+    public const string EmailLocked = "Crm.Activities.EmailLocked";
+
+    /// <summary>Deleting this activity needs the permission, or being the owner of a task or note (PRD A6): 403.</summary>
+    public const string DeleteForbidden = "Crm.Activities.DeleteForbidden";
+
+    /// <summary>A record an activity is linked to does not exist (PRD A2): 400.</summary>
+    public const string RecordInvalid = "Crm.Activities.RecordInvalid";
+
     /// <summary>The owner is not an active user (PRD L6): 422.</summary>
     public const string OwnerInvalid = "Crm.Owner.Invalid";
 }
