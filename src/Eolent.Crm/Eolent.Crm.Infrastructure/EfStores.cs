@@ -239,7 +239,7 @@ public sealed class EfOpportunityStore(EolentDbContext context) : IOpportunitySt
             // An open opportunity (ClosedAt is null, as in the list item's flag) with no next step, or with only overdue ones (PRD A4); a step without a date, which a task or meeting cannot have today, counts as a step.
             var now = filter.Now ?? DateTimeOffset.UtcNow;
             var withStep = context.Set<ActivityLink>().Where(l => l.RecordKind == RecordKinds.Opportunity)
-                .Join(context.Set<Activity>().Where(a => a.DoneAt == null && ((a.Kind == ActivityKinds.Task && (a.DueAt == null || a.DueAt >= now)) || (a.Kind == ActivityKinds.Meeting && a.StartsAt != null && a.StartsAt >= now))), static l => l.ActivityId, static a => a.Id, static (l, _) => l.RecordId);
+                .Join(context.Set<Activity>().Where(EfActivityStore.OpenStep(now)), static l => l.ActivityId, static a => a.Id, static (l, _) => l.RecordId);
             all = all.Where(o => o.ClosedAt == null && !withStep.Contains(o.Id));
         }
 
@@ -256,6 +256,10 @@ public sealed class EfOpportunityStore(EolentDbContext context) : IOpportunitySt
 /// <summary>The activity store over the application's context.</summary>
 public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
 {
+    /// <summary>The one definition of an open step still to come (PRD A4): not done, and a task not yet due or a meeting not yet started. The flagged filter and the next-step dates both use it.</summary>
+    internal static System.Linq.Expressions.Expression<Func<Activity, bool>> OpenStep(DateTimeOffset now)
+        => a => a.DoneAt == null && ((a.Kind == ActivityKinds.Task && (a.DueAt == null || a.DueAt >= now)) || (a.Kind == ActivityKinds.Meeting && a.StartsAt != null && a.StartsAt >= now));
+
     /// <inheritdoc />
     public Task<Activity?> GetAsync(Guid id, CancellationToken cancellationToken) => context.Set<Activity>().SingleOrDefaultAsync(a => a.Id == id, cancellationToken);
 
@@ -311,7 +315,7 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
         }
 
         var rows = await context.Set<ActivityLink>().AsNoTracking().Where(l => recordKeys.Contains(l.RecordKey))
-            .Join(context.Set<Activity>().AsNoTracking().Where(a => a.DoneAt == null && ((a.Kind == ActivityKinds.Task && (a.DueAt == null || a.DueAt >= now)) || (a.Kind == ActivityKinds.Meeting && a.StartsAt != null && a.StartsAt >= now))), static l => l.ActivityId, static a => a.Id, static (l, a) => new { l.RecordKey, At = a.Kind == ActivityKinds.Task ? a.DueAt : a.StartsAt })
+            .Join(context.Set<Activity>().AsNoTracking().Where(OpenStep(now)), static l => l.ActivityId, static a => a.Id, static (l, a) => new { l.RecordKey, At = a.Kind == ActivityKinds.Task ? a.DueAt : a.StartsAt })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         return rows.GroupBy(static r => r.RecordKey).ToDictionary(static g => g.Key, static g => g.Min(static r => r.At) ?? DateTimeOffset.MaxValue);
     }

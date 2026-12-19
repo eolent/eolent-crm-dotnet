@@ -240,6 +240,7 @@ public sealed class ContractsTests
         await MeetingAsync(pastMeeting, DateTimeOffset.UtcNow.AddDays(-1));
         await MeetingAsync(futureMeeting, DateTimeOffset.UtcNow.AddDays(3));
 
+        await TaskAsync(lost, DateTimeOffset.UtcNow.AddDays(4));
         // An opportunity moved to a closed stage is neither flagged in the list nor in the filter, whatever its steps.
         var sales = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/pipelines"))).GetProperty("items").EnumerateArray().Single(static p => p.GetProperty("name").GetString() == "sales");
         var lostStage = sales.GetProperty("stages").EnumerateArray().Single(static s => s.GetProperty("name").GetString() == "lost").GetProperty("id").GetGuid();
@@ -260,6 +261,7 @@ public sealed class ContractsTests
         Assert.True(all[pastMeeting].GetProperty("flagged").GetBoolean());
         Assert.False(all[futureMeeting].GetProperty("flagged").GetBoolean());
         Assert.False(all[lost].GetProperty("flagged").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, all[lost].GetProperty("nextStepAt").ValueKind);
 
         // Without Crm.Activities.Read the next step is not shown and the flag filter is refused.
         var viewer = host.Client(CrmHost.OpportunitiesOnly);
