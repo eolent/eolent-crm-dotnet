@@ -161,4 +161,21 @@ public sealed class ConversionTests
         Assert.Equal(HttpStatusCode.OK, (await ConvertAsync(ann, second, new { person = new { id = person }, company = new { id = company }, membership = false })).Response.StatusCode);
         Assert.Equal(1, await host.CountMembershipsAsync(company, person));
     }
+
+    [Fact]
+    [Trait("requirement", "L5")]
+    public async Task A_lead_source_deactivated_since_the_lead_was_made_does_not_stop_the_conversion()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var (lead, _) = await LeadAsync(ann, new { name = "Eve Adams", email = "eve@example.test", source = "referral" });
+        var options = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/options/lead-source"))).GetProperty("items");
+        var referral = options.EnumerateArray().Single(static o => o.GetProperty("code").GetString() == "referral");
+        using var patch = new HttpRequestMessage(HttpMethod.Patch, "/api/v1/crm/option-values/" + referral.GetProperty("id").GetGuid()) { Content = CrmHost.Json(new { active = false }) };
+        patch.Headers.TryAddWithoutValidation("If-Match", "\"" + referral.GetProperty("version").GetString() + "\"");
+        Assert.Equal(HttpStatusCode.OK, (await ann.SendAsync(patch)).StatusCode);
+        var (response, converted) = await ConvertAsync(ann, lead, new { opportunity = new { name = "Deal" }, company = new { name = "Acme" } });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotEqual(JsonValueKind.Null, converted.GetProperty("convertedOpportunityId").ValueKind);
+    }
 }
