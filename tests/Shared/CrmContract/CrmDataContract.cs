@@ -321,4 +321,29 @@ public abstract class CrmDataContract
         var page = await verify.ServiceProvider.GetRequiredService<MailReviewService>().ListAsync(10, null, CancellationToken.None);
         Assert.Single(page.Items);
     }
+
+    [Fact]
+    [Trait("requirement", "L5")]
+    public async Task Converting_a_lead_with_a_company_an_opportunity_and_a_colliding_activity_works_and_repeats()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var leadId = await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("Eve Adams", "eve@example.test", CompanyName: "Acme"), CancellationToken.None);
+        var existing = (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson("Eve", "Adams", null, "other@example.test"), CancellationToken.None)).Id;
+        var activities = sp.GetRequiredService<ActivityService>();
+        var activity = await activities.CreateAsync(new NewActivity("note", "Hello", Links: [new LinkInput(RecordKinds.Lead, leadId), new LinkInput(RecordKinds.Person, existing)]), CancellationToken.None);
+        var leads = sp.GetRequiredService<LeadService>();
+        var lead = await leads.GetRequiredAsync(leadId, CancellationToken.None);
+        var conversion = sp.GetRequiredService<LeadConversionService>();
+        var request = new ConvertLead(new ConvertPersonInput(existing), new ConvertCompanyInput(), new ConvertOpportunityInput(Value: 10, Currency: "EUR"));
+        var converted = await conversion.ConvertAsync(lead, request, CancellationToken.None);
+        Assert.Equal(LeadStatuses.Converted, converted.Status);
+        Assert.Equal(existing, converted.ConvertedPersonId);
+        Assert.NotNull(converted.ConvertedCompanyId);
+        Assert.NotNull(converted.ConvertedOpportunityId);
+        var links = await sp.GetRequiredService<IActivityStore>().GetLinksAsync(activity.Activity.Id, CancellationToken.None);
+        Assert.Equal(RecordKinds.Key(RecordKinds.Person, existing, null, null, null), Assert.Single(links).RecordKey);
+    }
 }

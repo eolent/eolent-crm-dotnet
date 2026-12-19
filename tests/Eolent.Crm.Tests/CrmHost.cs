@@ -119,7 +119,7 @@ public sealed class CrmHost : IAsyncDisposable
         builder.Services.AddSingleton<ITenantDirectory>(new Tenants());
         builder.Services.AddEolentAuthorization();
         var grants = new InMemoryGrantStore();
-        grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
+        grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
         grants.Set(Bob, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Email", "Crm.Email.Send");
         grants.Set(Carol, ConformanceFixture.TenantA, false);
         grants.Set(Dan, ConformanceFixture.TenantA, false, "Crm.Activities", "Crm.Activities.Read", "Crm.Email", "Crm.Email.Read");
@@ -165,6 +165,12 @@ public sealed class CrmHost : IAsyncDisposable
     }
 
     public Task<Guid> CreateCompanyAsync(string name) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreateCompanyAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewCompany(name, "legalEntity"), CancellationToken.None)).Id);
+
+    public Task<Guid> CreateCompanyAsync(string name, string registrationNumber, string country) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreateCompanyAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewCompany(name, "legalEntity", registrationNumber, null, country), CancellationToken.None)).Id);
+
+    public Task<int> CountMembershipsAsync(Guid company, Guid person) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IMembershipLookup>().GetForCompanyAsync(company, null, CancellationToken.None)).Count(m => m.PersonId == person));
+
+    public Task<int> CountPeopleByEmailAsync(string email) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPersonLookup>().SearchAsync(email, 20, true, CancellationToken.None)).Count(p => string.Equals(p.Email, email, StringComparison.OrdinalIgnoreCase)));
 
     public Task<Guid> CreatePersonAsync(string first, string last, string? email = null) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson(first, last, null, email), CancellationToken.None)).Id);
 

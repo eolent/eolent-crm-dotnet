@@ -33,7 +33,11 @@ public sealed record LeadResponse(
     string? DisqualifyReason,
     string Version,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    Guid? ConvertedPersonId = null,
+    Guid? ConvertedCompanyId = null,
+    Guid? ConvertedOpportunityId = null,
+    DateTimeOffset? ConvertedAt = null);
 
 /// <summary>The envelope of a list of leads (spec/api-conventions.md section 5).</summary>
 public sealed record LeadListResponse(IReadOnlyList<LeadResponse> Items, string? NextCursor, int? TotalCount = null);
@@ -110,6 +114,15 @@ public static class CrmEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .EmitsETag()
             .Produces<LeadResponse>(StatusCodes.Status200OK);
+        endpoints.MapPost("/api/v1/crm/leads/{leadId}/actions/convert", (Func<string, HttpContext, LeadService, LeadConversionService, Task<IResult>>)ConvertAsync)
+            .RequirePermission("Crm.Leads.Convert")
+            .EolentOperation(Module, "crmLeadsConvert", Tenancy.TenantScoped, "Lead", "Convert a lead: the person (an existing one by id or a new one made from the lead), optionally a company (existing or new; none for a private individual) with the membership of the person in it, and optionally an opportunity. The lead's activities move to the person and the lead becomes converted. Parties' own rules apply; a refusal names the existing record and the steps that finished before it stay, so repeating the call finishes the rest without creating anything twice. A converted or merged lead answers 409 Crm.Leads.Final. Needs Crm.Leads.Convert.")
+            .Idempotent()
+            .Accepts<ConvertLead>("application/json")
+            .RequiresIfMatch()
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .EmitsETag()
+            .Produces<LeadResponse>(StatusCodes.Status200OK);
         endpoints.MapGet("/api/v1/crm/leads/{leadId}/history", (Func<string, HttpContext, LeadService, Task<IResult>>)HistoryAsync)
             .RequirePermission("Crm.Leads.Read")
             .EolentOperation(Module, "crmLeadsHistory", Tenancy.TenantScoped, "Lead", "The status changes of a lead, oldest first.")
@@ -139,7 +152,7 @@ public static class CrmEndpoints
         return endpoints;
     }
 
-    private static LeadResponse Show(Lead l) => new(l.Id, l.Name, l.Email, l.Phone, l.Company, l.Country, l.Language, l.Source, l.Note, l.OwnerId, l.Status, l.DisqualifyReason, l.Version, l.CreatedAt, l.UpdatedAt);
+    private static LeadResponse Show(Lead l) => new(l.Id, l.Name, l.Email, l.Phone, l.Company, l.Country, l.Language, l.Source, l.Note, l.OwnerId, l.Status, l.DisqualifyReason, l.Version, l.CreatedAt, l.UpdatedAt, l.ConvertedPersonId, l.ConvertedCompanyId, l.ConvertedOpportunityId, l.ConvertedAt);
 
     private static OptionResponse Show(OptionValue o) => new(o.Id, o.Kind, o.Code, OptionService.NamesOf(o), o.Position, o.Active, o.Version);
 
@@ -200,6 +213,17 @@ public static class CrmEndpoints
         var body = await context.Request.ReadFromJsonAsync<SetStatusBody>(context.RequestAborted).ConfigureAwait(false)
             ?? throw new EolentValidationException([new ValidationItem("Eolent.Validation.Malformed")]);
         await service.SetStatusAsync(lead, body.Status, body.Reason, context.RequestAborted).ConfigureAwait(false);
+        context.Response.SetETag(lead);
+        return Results.Ok(Show(lead));
+    }
+
+    private static async Task<IResult> ConvertAsync(string leadId, HttpContext context, LeadService service, LeadConversionService conversion)
+    {
+        var lead = await service.GetRequiredAsync(ParseId(leadId), context.RequestAborted).ConfigureAwait(false);
+        context.Request.CheckIfMatch(lead);
+        var body = await context.Request.ReadFromJsonAsync<ConvertLead>(context.RequestAborted).ConfigureAwait(false)
+            ?? throw new EolentValidationException([new ValidationItem("Eolent.Validation.Malformed")]);
+        await conversion.ConvertAsync(lead, body, context.RequestAborted).ConfigureAwait(false);
         context.Response.SetETag(lead);
         return Results.Ok(Show(lead));
     }

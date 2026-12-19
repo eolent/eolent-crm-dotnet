@@ -144,11 +144,21 @@ public sealed class OpportunityService(
     private const int MaxLinks = 20;
 
     /// <summary>Creates an opportunity (PRD O2).</summary>
-    public Task<OpportunityView> CreateAsync(NewOpportunity request, CancellationToken cancellationToken)
+    public Task<OpportunityView> CreateAsync(NewOpportunity request, CancellationToken cancellationToken) => CreateCoreAsync(null, request, cancellationToken);
+
+    /// <summary>Creates an opportunity with an id the caller derived (lead conversion, PRD X3): when the tenant already has an opportunity with that id it is returned unchanged and nothing is written.</summary>
+    internal Task<OpportunityView> CreateWithIdAsync(Guid id, NewOpportunity request, CancellationToken cancellationToken) => CreateCoreAsync(id, request, cancellationToken);
+
+    private Task<OpportunityView> CreateCoreAsync(Guid? fixedId, NewOpportunity request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         return CrmTransactions.RunAsync(unit, async token =>
         {
+            if (fixedId is { } known && await store.GetAsync(known, token).ConfigureAwait(false) is { } existing)
+            {
+                return await ViewAsync(existing, token).ConfigureAwait(false);
+            }
+
             var name = CrmText.Clean(request.Name);
             if (name is null || name.Length > 200)
             {
@@ -176,7 +186,7 @@ public sealed class OpportunityService(
             var now = time.GetUtcNow();
             var opportunity = new Opportunity
             {
-                Id = ids.NewId(),
+                Id = fixedId ?? ids.NewId(),
                 Name = name,
                 SearchKey = name.ToLowerInvariant(),
                 CompanyId = request.CompanyId,
@@ -202,6 +212,25 @@ public sealed class OpportunityService(
             await unit.CommitAsync(token).ConfigureAwait(false);
             return await ViewAsync(opportunity, token).ConfigureAwait(false);
         }, cancellationToken);
+    }
+
+    /// <summary>Checks, without writing anything, what <see cref="CreateAsync"/> can check before its parties exist (name, pipeline and stage, value and currency): lead conversion runs it before its first call to Parties, so a refusal leaves nothing behind.</summary>
+    internal async Task CheckNewAsync(NewOpportunity request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var name = CrmText.Clean(request.Name);
+        if (name is null || name.Length > 200)
+        {
+            throw new EolentValidationException([ValidationItem.Invalid("name")]);
+        }
+
+        await ResolveStageAsync(request.PipelineId, request.StageId, cancellationToken).ConfigureAwait(false);
+        CheckMoney(request.Value, request.Currency);
+        await options.ResolveSourceAsync(CrmText.Clean(request.Source), cancellationToken).ConfigureAwait(false);
+        if (request.Probability is < 0 or > 100)
+        {
+            throw new EolentValidationException([ValidationItem.Invalid("probability")]);
+        }
     }
 
     /// <summary>One opportunity, or a not found error.</summary>

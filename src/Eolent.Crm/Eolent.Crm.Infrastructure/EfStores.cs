@@ -268,6 +268,14 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
     public Task<int> CountAsync(ActivityFilter filter, CancellationToken cancellationToken) => Filter(filter).CountAsync(cancellationToken);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<ActivityLink>> GetLinksToRecordAsync(string recordKey, CancellationToken cancellationToken)
+        => await context.Set<ActivityLink>().Where(l => l.RecordKey == recordKey).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlySet<Guid>> GetLinkedActivityIdsAsync(string recordKey, CancellationToken cancellationToken)
+        => (await context.Set<ActivityLink>().AsNoTracking().Where(l => l.RecordKey == recordKey).Select(static l => l.ActivityId).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<ActivityLink>> GetLinksAsync(Guid activityId, CancellationToken cancellationToken)
     {
         await context.Set<ActivityLink>().Where(l => l.ActivityId == activityId).LoadAsync(cancellationToken).ConfigureAwait(false);
