@@ -57,8 +57,12 @@ public sealed class CaptureService(LeadService leads, ILeadStore leadStore, Acti
             ConsentService.Validate(new NewConsent(request.Email, purpose, basis, null, "capture"));
         }
 
+        // The lead's own fields are checked before anything is written, so a 400 for a field leaves no consent behind.
+        await leads.ValidateAsync(request, cancellationToken).ConfigureAwait(false);
+
         // The consent is written first: whenever a lead or note exists the consent does too, and a retry of a failed call
         // finds it in force and does not add a second one. Consent belongs to the address, not to the lead.
+        // What can still fail after it is the create itself (a race or the database), not the fields; the consent stays then, which is right, as the person gave it.
         if (purpose is not null)
         {
             var inForce = (await consent.ListAsync(request.Email, cancellationToken).ConfigureAwait(false)).Any(r => r.Purpose == purpose && r.WithdrawnAt is null);
