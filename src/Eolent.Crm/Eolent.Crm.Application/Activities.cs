@@ -114,7 +114,7 @@ public interface IActivityStore
     Task<IReadOnlyList<Activity>> GetDueTasksAsync(DateTimeOffset now, int max, CancellationToken cancellationToken);
 
     /// <summary>Timeline items of one record before a position, newest first, at most <paramref name="limit"/>.</summary>
-    Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, bool includeSignals, CancellationToken cancellationToken);
 
     /// <summary>Starts tracking a new activity.</summary>
     void Add(Activity activity);
@@ -326,9 +326,9 @@ public sealed class ActivityService(
     }
 
     /// <summary>The timeline of one record, newest first, with cursor paging (PRD A5): activities, lead status changes and opportunity stage changes.</summary>
-    public async Task<TimelinePage> TimelineAsync(string recordKey, int limit, ActivityPosition? before, CancellationToken cancellationToken)
+    public async Task<TimelinePage> TimelineAsync(string recordKey, int limit, ActivityPosition? before, CancellationToken cancellationToken, bool includeSignals = true)
     {
-        var items = await store.GetTimelineAsync(recordKey, before, limit + 1, cancellationToken).ConfigureAwait(false);
+        var items = await store.GetTimelineAsync(recordKey, before, limit + 1, includeSignals, cancellationToken).ConfigureAwait(false);
         return new TimelinePage([.. items.Take(limit)], items.Count > limit);
     }
 

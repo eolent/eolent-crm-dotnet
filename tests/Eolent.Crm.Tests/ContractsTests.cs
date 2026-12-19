@@ -36,6 +36,14 @@ public sealed class ContractsTests
         Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"/test/crm/timeline?kind=nope&id={lead}&limit=10")).StatusCode);
         var viaHttp = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/timeline?filter[record]=lead:" + lead))).GetProperty("items");
         Assert.Contains(viaHttp.EnumerateArray(), static i => i.GetProperty("type").GetString() == "signal");
+
+        // Only the kinds of records with an id are logged on, and a caller without Crm.Signals.Read gets no signals, on the facade as on HTTP.
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/test/crm/log", new { kind = "external", id = lead, activityKind = "note", subject = "x" })).Response.StatusCode);
+        var dan = host.Client(CrmHost.Dan);
+        Assert.DoesNotContain("\"type\":\"signal\"", await (await dan.GetAsync($"/test/crm/timeline?kind=lead&id={lead}&limit=10")).Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            (await CrmHost.ReadAsync(await dan.GetAsync("/api/v1/crm/timeline?filter[record]=lead:" + lead))).GetProperty("items").EnumerateArray(),
+            static i => i.GetProperty("type").GetString() == "signal");
     }
 
     [Fact]

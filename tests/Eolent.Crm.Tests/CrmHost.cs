@@ -115,6 +115,13 @@ public sealed class CrmHost : IAsyncDisposable
         return 0;
     });
 
+    /// <summary>Whether a message that is not one-to-one may go to the address, and the reason when not.</summary>
+    public Task<(bool Allowed, string? Reason)> CanSendBulkAsync(string address, string purpose) => InScopeAsync(async sp =>
+    {
+        var verdict = await sp.GetRequiredService<ConsentService>().CanSendBulkAsync(address, purpose, CancellationToken.None);
+        return (verdict.Allowed, verdict.Reason);
+    });
+
     /// <summary>A client with no credentials, as the mail provider's.</summary>
     public HttpClient Anonymous() => _app.GetTestClient();
 
