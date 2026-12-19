@@ -169,4 +169,38 @@ public sealed class ContractsTests
         Assert.Empty((await CrmHost.ReadAsync(await other.GetAsync("/api/v1/crm/consent?address=eve@example.test"))).GetProperty("items").EnumerateArray());
         Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(other, $"/api/v1/crm/leads/{lead}/actions/erase", new { })).Response.StatusCode);
     }
+
+    [Fact]
+    [Trait("requirement", "X2")]
+    public async Task A_create_repeated_with_the_same_idempotency_key_has_one_effect()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var key = Guid.NewGuid().ToString();
+        async Task<(HttpStatusCode Status, Guid Id)> Once(string url, object body)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = CrmHost.Json(body) };
+            request.Headers.Add("Idempotency-Key", key);
+            var response = await ann.SendAsync(request);
+            return (response.StatusCode, (await CrmHost.ReadAsync(response)).GetProperty("id").GetGuid());
+        }
+
+        var first = await Once("/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" });
+        var replay = await Once("/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" });
+        Assert.Equal(first, replay);
+        key = Guid.NewGuid().ToString();
+        var second = await Once("/api/v1/crm/activities", new { kind = "note", subject = "Once", ownerId = CrmHost.Ann, links = new[] { new { kind = "lead", recordId = first.Id } } });
+        var again = await Once("/api/v1/crm/activities", new { kind = "note", subject = "Once", ownerId = CrmHost.Ann, links = new[] { new { kind = "lead", recordId = first.Id } } });
+        Assert.Equal(second.Id, again.Id);
+        Assert.Single((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/activities?filter[record]=lead:" + first.Id))).GetProperty("items").EnumerateArray());
+        key = Guid.NewGuid().ToString();
+        var signal = await Once("/api/v1/crm/signals", new { kind = "signed-up", externalId = "i1", leadId = first.Id });
+        Assert.Equal(signal.Id, (await Once("/api/v1/crm/signals", new { kind = "signed-up", externalId = "i1", leadId = first.Id })).Id);
+        // The same key with another body is not the same request: the key, not the signal's own externalId, decides, so it is refused and no second signal appears.
+        using var other = new HttpRequestMessage(HttpMethod.Post, "/api/v1/crm/signals") { Content = CrmHost.Json(new { kind = "signed-up", externalId = "i2", leadId = first.Id }) };
+        other.Headers.Add("Idempotency-Key", key);
+        Assert.True((int)(await ann.SendAsync(other)).StatusCode is >= 400 and < 500);
+        Assert.Single((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/signals"))).GetProperty("items").EnumerateArray());
+        Assert.Single((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/leads"))).GetProperty("items").EnumerateArray());
+    }
 }

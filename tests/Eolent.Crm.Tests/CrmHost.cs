@@ -101,6 +101,13 @@ public sealed class CrmHost : IAsyncDisposable
         return 0;
     });
 
+    /// <summary>Sets the secret of the capture endpoint for the tenant.</summary>
+    public Task SetCaptureSecretAsync() => InScopeAsync(async sp =>
+    {
+        await sp.GetRequiredService<Eolent.Kernel.Settings.ISettings>().SetAsync(CrmCaptureSettings.Secret, Eolent.Kernel.Settings.SettingLevel.Tenant, InboundSecret, new Eolent.Kernel.Settings.SettingContext(ConformanceFixture.TenantA));
+        return 0;
+    });
+
     /// <summary>Switches the tenant setting that makes a signal about an unknown address create a lead.</summary>
     public Task SetCreateLeadForUnknownAsync(bool value) => InScopeAsync(async sp =>
     {
@@ -164,6 +171,7 @@ public sealed class CrmHost : IAsyncDisposable
         _app.MapEolentCrm();
         _app.MapEolentCrmInboundMail(new NeutralInboundMailAdapter(), InboundUser);
         _app.MapEolentCrmUnsubscribe();
+        _app.MapEolentCrmLeadCapture(InboundUser);
         _app.MapPost("/test/crm/log", async (HttpContext context, Eolent.Crm.Contracts.ICrm crm) =>
         {
             var body = await context.Request.ReadFromJsonAsync<JsonElement>();

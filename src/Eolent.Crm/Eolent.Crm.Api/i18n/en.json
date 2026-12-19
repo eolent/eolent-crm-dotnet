@@ -54,5 +54,7 @@
   "Crm.Signals.UnknownSubject.Title": "No lead or person has this address",
   "Crm.Signals.UnknownSubject.Detail": "The signal is about an address that matches no lead or person, and creating leads for unknown addresses is switched off.",
   "Crm.Rules.NameTaken.Title": "The name is taken",
-  "Crm.Rules.NameTaken.Detail": "Another rule has this name."
+  "Crm.Rules.NameTaken.Detail": "Another rule has this name.",
+  "Crm.Capture.Processing.Title": "Still processing",
+  "Crm.Capture.Processing.Detail": "The first delivery of this submission is still being processed; retry later."
 }

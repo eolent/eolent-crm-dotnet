@@ -319,6 +319,13 @@
       "description": "The public address of the application, such as https://crm.example.com. Messages that are not one-to-one (nurture steps) carry an unsubscribe link that starts with it; without it none is sent.",
       "valueType": "string",
       "scope": "tenant"
+    },
+    {
+      "name": "Crm.Capture.Secret",
+      "displayName": "Secret of the lead capture endpoint",
+      "description": "The secret a website or form tool presents (HTTP Basic password, or the signing secret) when it creates a lead through /hooks/crm/capture/{registration}.",
+      "valueType": "secret",
+      "scope": "tenant"
     }
   ],
   "entities": [
@@ -760,6 +767,11 @@
       "code": "Crm.Rules.NameTaken",
       "status": 409,
       "description": "Another rule has this name."
+    },
+    {
+      "code": "Crm.Capture.Processing",
+      "status": 409,
+      "description": "The first delivery of this submission is still being processed; retry later."
     }
   ],
   "operations": [
