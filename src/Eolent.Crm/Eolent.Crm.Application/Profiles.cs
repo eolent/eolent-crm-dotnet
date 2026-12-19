@@ -9,6 +9,7 @@ using Eolent.Crm.Domain;
 using Eolent.Identity.Contracts;
 using Eolent.Kernel.Audit;
 using Eolent.Kernel.Authorization;
+using Eolent.Kernel.Domain;
 using Eolent.Kernel.Errors;
 using Eolent.Kernel.Identifiers;
 using Eolent.Kernel.Outbox;
@@ -113,7 +114,7 @@ public sealed class ProfileService(
     }
 
     /// <summary>Sets or clears the owner (PRD P2): an active user; audited; a change publishes <c>crm.profile.owner-changed</c>. An erased party is refused (<see cref="CrmErrors.ProfileErased"/>).</summary>
-    public async Task<ProfileView> SetOwnerAsync(string partyKind, Guid partyId, Guid? ownerId, CancellationToken cancellationToken)
+    public async Task<ProfileView> SetOwnerAsync(string partyKind, Guid partyId, Guid? ownerId, CancellationToken cancellationToken, Action<IVersioned>? precondition = null)
     {
         await RequirePartyAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
         if (ownerId is { } owner && (await directory.GetContactsAsync([owner], cancellationToken).ConfigureAwait(false)).Count == 0)
@@ -124,7 +125,7 @@ public sealed class ProfileService(
         // Two first changes of one party at once race on the unique index: the one that lost runs again, finds the profile and changes it.
         await CrmTransactions.RunAsync(unit, async token =>
         {
-            var profile = await EnsureProfileAsync(partyKind, partyId, token).ConfigureAwait(false);
+            var profile = await EnsureProfileAsync(partyKind, partyId, precondition, token).ConfigureAwait(false);
             if (profile.OwnerId != ownerId)
             {
                 profile.OwnerId = ownerId;
@@ -140,17 +141,17 @@ public sealed class ProfileService(
     }
 
     /// <summary>Moves the lifecycle stage (PRD P3): a code of the tenant's active list; every change is kept and publishes <c>crm.profile.stage-changed</c>. The same stage changes nothing. An erased party is refused.</summary>
-    public Task<ProfileView> SetStageAsync(string partyKind, Guid partyId, string? stage, CancellationToken cancellationToken)
-        => SetStageAsync(partyKind, partyId, stage, null, null, cancellationToken);
+    public Task<ProfileView> SetStageAsync(string partyKind, Guid partyId, string? stage, CancellationToken cancellationToken, Action<IVersioned>? precondition = null)
+        => SetStageAsync(partyKind, partyId, stage, null, null, cancellationToken, precondition);
 
     /// <summary>Moves the lifecycle stage on behalf of a rule and the signal that fired it (PRD P3, RL5); the user is then null.</summary>
-    public async Task<ProfileView> SetStageAsync(string partyKind, Guid partyId, string? stage, Guid? ruleId, Guid? signalId, CancellationToken cancellationToken)
+    public async Task<ProfileView> SetStageAsync(string partyKind, Guid partyId, string? stage, Guid? ruleId, Guid? signalId, CancellationToken cancellationToken, Action<IVersioned>? precondition = null)
     {
         await RequirePartyAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
         var code = await options.RequireActiveAsync(OptionKinds.LifecycleStage, CrmText.Clean(stage) ?? throw new EolentValidationException([ValidationItem.Required("stage")]), "stage", cancellationToken).ConfigureAwait(false);
         await CrmTransactions.RunAsync(unit, async token =>
         {
-            var profile = await EnsureProfileAsync(partyKind, partyId, token).ConfigureAwait(false);
+            var profile = await EnsureProfileAsync(partyKind, partyId, precondition, token).ConfigureAwait(false);
             if (!string.Equals(profile.LifecycleStage, code, StringComparison.Ordinal))
             {
                 var now = time.GetUtcNow();
@@ -171,7 +172,8 @@ public sealed class ProfileService(
     internal async Task RequireNotErasedAsync(string partyKind, Guid partyId, CancellationToken cancellationToken)
     {
         var erased = await store.FindAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false) is { ErasedAt: not null }
-            || (partyKind == RecordKinds.Person && await people.GetAsync(partyId, cancellationToken).ConfigureAwait(false) is { IsErased: true });
+            || (partyKind == RecordKinds.Person && await people.GetAsync(partyId, cancellationToken).ConfigureAwait(false) is { IsErased: true })
+            || (partyKind == RecordKinds.Company && await companies.GetAsync(partyId, cancellationToken).ConfigureAwait(false) is { IsErased: true });
         if (erased)
         {
             throw EolentException.Of(CrmErrors.ProfileErased, 422);
@@ -192,11 +194,13 @@ public sealed class ProfileService(
 
     private static string CheckKind(string partyKind) => partyKind is RecordKinds.Person or RecordKinds.Company ? partyKind : throw EolentException.NotFound();
 
-    private async Task<CrmProfile> EnsureProfileAsync(string partyKind, Guid partyId, CancellationToken cancellationToken)
+    private async Task<CrmProfile> EnsureProfileAsync(string partyKind, Guid partyId, Action<IVersioned>? precondition, CancellationToken cancellationToken)
     {
         await RequireNotErasedAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
         if (await store.FindAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false) is { } existing)
         {
+            // Compared here, inside the write transaction, so two requests with the same tag cannot both pass.
+            precondition?.Invoke(existing);
             return existing;
         }
 

@@ -131,6 +131,15 @@ public sealed class CrmHost : IAsyncDisposable
         return 0;
     });
 
+    /// <summary>Suppresses and unsubscribes an address again; whether either wrote a new suppression.</summary>
+    public Task<bool> SuppressAgainAsync(string address) => InScopeAsync(async sp =>
+    {
+        var consent = sp.GetRequiredService<ConsentService>();
+        var created = (await consent.SuppressAsync(address, "manual", CancellationToken.None)).Created;
+        await consent.UnsubscribeAsync(address.ToLowerInvariant(), CancellationToken.None);
+        return created;
+    });
+
     /// <summary>A client with no credentials, as the mail provider's.</summary>
     public HttpClient Anonymous() => _app.GetTestClient();
 
@@ -265,6 +274,15 @@ public sealed class CrmHost : IAsyncDisposable
     });
 
     /// <summary>Runs what the subscriber of <c>parties.person.erased</c> and <c>parties.company.erased</c> runs.</summary>
+    /// <summary>Erases a company in Parties itself (as its erase endpoint does), without touching this module's rows.</summary>
+    public Task ErasePartiesCompanyAsync(Guid id) => InScopeAsync(async sp =>
+    {
+        var company = await sp.GetRequiredService<Eolent.Parties.Application.ICompanyStore>().GetAsync(id, CancellationToken.None);
+        await sp.GetRequiredService<Eolent.Parties.Application.ErasureService>().EraseCompanyAsync(company!, CancellationToken.None);
+        await sp.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        return 0;
+    });
+
     public Task ErasePartyAsync(string kind, Guid id) => InScopeAsync(async sp =>
     {
         await sp.GetRequiredService<ErasureService>().ErasePartyAsync(kind, id, CancellationToken.None);

@@ -162,6 +162,22 @@ public sealed class ProfileTests
         Assert.Equal((HttpStatusCode)422, (await SendAsync(ann, HttpMethod.Post, $"/api/v1/crm/tags/person/{person}", new { label = "vip" })).Response.StatusCode);
         Assert.Equal(JsonValueKind.Null, (await CrmHost.ReadAsync(await ann.GetAsync(url))).GetProperty("ownerId").ValueKind);
         Assert.NotEqual(JsonValueKind.Null, created.GetProperty("version").ValueKind);
+
+        // A company erased in Parties with no profile yet, and one that had a profile.
+        var bare = await host.CreateCompanyAsync("Acme");
+        var known = await host.CreateCompanyAsync("Globex");
+        var knownUrl = $"/api/v1/crm/profiles/company/{known}";
+        await SendAsync(ann, HttpMethod.Post, knownUrl + "/actions/set-owner", new { ownerId = CrmHost.Bob });
+        await host.ErasePartiesCompanyAsync(bare);
+        await host.ErasePartiesCompanyAsync(known);
+        foreach (var id in new[] { bare, known })
+        {
+            var companyUrl = $"/api/v1/crm/profiles/company/{id}";
+            var version = id == known ? (await CrmHost.ReadAsync(await ann.GetAsync(companyUrl))).GetProperty("version").GetString() : null;
+            Assert.Equal((HttpStatusCode)422, (await SendAsync(ann, HttpMethod.Post, companyUrl + "/actions/set-owner", new { ownerId = CrmHost.Bob }, version)).Response.StatusCode);
+            Assert.Equal((HttpStatusCode)422, (await SendAsync(ann, HttpMethod.Post, companyUrl + "/actions/set-stage", new { stage = "customer" }, version)).Response.StatusCode);
+            Assert.Equal((HttpStatusCode)422, (await SendAsync(ann, HttpMethod.Post, $"/api/v1/crm/tags/company/{id}", new { label = "vip" })).Response.StatusCode);
+        }
     }
 
     [Fact]

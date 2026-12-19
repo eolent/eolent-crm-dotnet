@@ -133,7 +133,7 @@ internal static class OpportunityEndpoints
 
         endpoints.MapGet("/api/v1/crm/opportunities", (Func<HttpContext, OpportunityService, ListCursorCodec, IActivityStore, TimeProvider, Eolent.Kernel.Authorization.ICallerAccessor, Eolent.Kernel.Authorization.IPermissionChecker, Task<IResult>>)ListAsync)
             .RequirePermission("Crm.Opportunities.Read")
-            .EolentOperation(Module, "crmOpportunitiesList", Tenancy.TenantScoped, "Opportunity", "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged, only to a caller with Crm.Activities.Read (otherwise both are null and filter[flagged] is refused). A task always has a due date, so every open step has a date.")
+            .EolentOperation(Module, "crmOpportunitiesList", Tenancy.TenantScoped, "Opportunity", "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged, only to a caller with Crm.Activities.Read (otherwise both are null and filter[flagged] is refused). A task always has a due date, so every open step has a date; a closed opportunity shows no nextStepAt and is not flagged. Reading the next steps is one more query per page for a caller with Crm.Activities.Read.")
             .EolentList(Spec)
             .Produces<OpportunityListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/opportunities", (Func<HttpContext, OpportunityService, Task<IResult>>)CreateAsync)
@@ -213,6 +213,12 @@ internal static class OpportunityEndpoints
     // so every open step has a date; should a step ever lack one, it counts as a step (not flagged, nextStepAt null) in the item and in the filter alike.
     private static OpportunityResponse WithStep(OpportunityResponse shown, Opportunity o, IReadOnlyDictionary<string, DateTimeOffset> steps)
     {
+        if (o.ClosedAt is not null)
+        {
+            // A closed opportunity has no next step to show and is never flagged.
+            return shown with { NextStepAt = null, Flagged = false };
+        }
+
         var next = steps.TryGetValue(RecordKinds.Key(RecordKinds.Opportunity, o.Id, null, null, null), out var at) && at != DateTimeOffset.MaxValue ? at : (DateTimeOffset?)null;
         var hasStep = steps.ContainsKey(RecordKinds.Key(RecordKinds.Opportunity, o.Id, null, null, null));
         return shown with { NextStepAt = next, Flagged = !hasStep && o.ClosedAt is null };

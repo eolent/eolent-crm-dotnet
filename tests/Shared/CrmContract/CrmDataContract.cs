@@ -688,4 +688,50 @@ public abstract class CrmDataContract
         await using var check = host.CreateAsyncScope();
         Assert.Equal(3, (await check.ServiceProvider.GetRequiredService<ProfileService>().GetChangesAsync("person", person, CancellationToken.None)).Count);
     }
+
+    [Fact]
+    [Trait("requirement", "X1")]
+    public async Task Two_changes_with_the_same_expected_version_let_one_through_and_refuse_the_other()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        Guid person;
+        await using (var scope = host.CreateAsyncScope())
+        {
+            person = (await scope.ServiceProvider.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson("Eve", "Adams"), CancellationToken.None)).Id;
+            await scope.ServiceProvider.GetRequiredService<ProfileService>().SetStageAsync("person", person, "qualified", CancellationToken.None);
+        }
+
+        string version;
+        await using (var scope = host.CreateAsyncScope())
+        {
+            version = (await scope.ServiceProvider.GetRequiredService<ProfileService>().GetAsync("person", person, CancellationToken.None)).Profile!.Version;
+        }
+
+        // Both callers saw the same version; the check runs inside the write, so the second one sees the first one's change.
+        async Task<int> ChangeAsync(string stage)
+        {
+            using var inner = AmbientTenantContext.Use(TenantA);
+            await using var scope = host.CreateAsyncScope();
+            try
+            {
+                await scope.ServiceProvider.GetRequiredService<ProfileService>().SetStageAsync("person", person, stage, CancellationToken.None, current =>
+                {
+                    if (!string.Equals(current.Version, version, StringComparison.Ordinal))
+                    {
+                        throw Eolent.Kernel.Errors.EolentException.PreconditionFailed();
+                    }
+                });
+                return 200;
+            }
+            catch (Eolent.Kernel.Errors.EolentException ex)
+            {
+                return ex.Status;
+            }
+        }
+
+        var results = await Task.WhenAll(ChangeAsync("customer"), ChangeAsync("active"));
+        Assert.Equal(1, results.Count(static r => r == 200));
+        Assert.Equal(1, results.Count(static r => r == 412));
+    }
 }

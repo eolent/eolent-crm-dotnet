@@ -239,19 +239,28 @@ public static class CrmErasureSettings
 }
 
 /// <summary>A keyed hash of a normalised address (PRD D1, D4). When a lead is erased its suppression keeps only this: the address is still refused, and nothing readable or linked to the lead remains. The key is the tenant's secret setting, never stored with the hash.</summary>
-public sealed class SuppressionHasher(ISettings settings, ITenantContext tenants)
+public sealed partial class SuppressionHasher(ISettings settings, ITenantContext tenants, Microsoft.Extensions.Logging.ILogger<SuppressionHasher> log)
 {
     private const string Prefix = "h:";
+
+    [Microsoft.Extensions.Logging.LoggerMessage(EventId = 1, Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "Crm.Suppression.HashKey is not set for tenant {TenantId}: an erased address is hashed with a key derived from the tenant, which does not protect it. Set the key before erasing.")]
+    private static partial void NoKey(Microsoft.Extensions.Logging.ILogger log, Guid tenantId);
 
     /// <summary>Whether a suppression entry holds a hash and not an address.</summary>
     public static bool IsHash(string addressKey) => addressKey.StartsWith(Prefix, StringComparison.Ordinal);
 
-    /// <summary>The hash of a normalised address.</summary>
-    public async Task<string> HashAsync(string addressKey, CancellationToken cancellationToken)
+    /// <summary>The hash of a normalised address. The missing-key warning is for the caller that stores the hash (erasure); a lookup does not repeat it.</summary>
+    public async Task<string> HashAsync(string addressKey, CancellationToken cancellationToken, bool warnWhenKeyMissing = false)
     {
         ArgumentNullException.ThrowIfNull(addressKey);
         var tenant = tenants.CurrentTenantId;
         var configured = await settings.GetAsync<string>(CrmErasureSettings.SuppressionHashKey, new SettingContext(tenant), cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(configured) && warnWhenKeyMissing)
+        {
+            // The derived key gives no protection against someone who has the table (PRD D4): a production host sets the key.
+            NoKey(log, tenant ?? Guid.Empty);
+        }
+
         var key = string.IsNullOrEmpty(configured)
             ? SHA256.HashData(Encoding.UTF8.GetBytes("eolent-crm-suppression:" + (tenant ?? Guid.Empty).ToString("N", System.Globalization.CultureInfo.InvariantCulture)))
             : Encoding.UTF8.GetBytes(configured);
