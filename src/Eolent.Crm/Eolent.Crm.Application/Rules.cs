@@ -55,7 +55,10 @@ public interface IRuleStore
     /// <summary>Whether a nurture step exists for the rule and recipient.</summary>
     Task<bool> NurtureStepExistsAsync(Guid ruleId, string targetKey, CancellationToken cancellationToken);
 
-    /// <summary>The pending nurture steps that are due at <paramref name="now"/>, oldest first, tracked, at most <paramref name="max"/>.</summary>
+    /// <summary>One nurture step, tracked, or null.</summary>
+    Task<NurtureStep?> FindNurtureStepAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>The pending nurture steps that are due at <paramref name="now"/>, oldest first, at most <paramref name="max"/>; not tracked.</summary>
     Task<IReadOnlyList<NurtureStep>> GetDueNurtureAsync(DateTimeOffset now, int max, CancellationToken cancellationToken);
 
     /// <summary>Starts tracking a nurture step.</summary>
