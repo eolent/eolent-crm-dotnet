@@ -121,6 +121,27 @@ public sealed class CrmModel : IModuleModel
             e.HasIndex(static x => new { x.TenantId, x.OpportunityId, x.ChangedAt });
             e.HasIndex(static x => new { x.TenantId, x.ToStageId, x.ChangedAt });
         });
+        modelBuilder.Entity<ConsentRecord>(e =>
+        {
+            e.ToTable("crm_consent_records");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.AddressKey).HasMaxLength(320).IsRequired();
+            e.Property(static x => x.Purpose).HasMaxLength(50).IsRequired();
+            e.Property(static x => x.Basis).HasMaxLength(20).IsRequired();
+            e.Property(static x => x.Source).HasMaxLength(100);
+            e.HasIndex(static x => new { x.TenantId, x.AddressKey, x.Purpose });
+        });
+        modelBuilder.Entity<Suppression>(e =>
+        {
+            e.ToTable("crm_suppressions");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.AddressKey).HasMaxLength(320).IsRequired();
+            e.Property(static x => x.Reason).HasMaxLength(20).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.AddressKey }).IsUnique();
+            e.HasIndex(static x => new { x.TenantId, x.AddedAt });
+        });
         modelBuilder.Entity<Rule>(e =>
         {
             e.ToTable("crm_rules");

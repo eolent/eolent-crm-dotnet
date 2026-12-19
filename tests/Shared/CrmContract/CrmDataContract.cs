@@ -404,4 +404,26 @@ public abstract class CrmDataContract
         Assert.Equal(0, (await score.GetAsync(leadId, CancellationToken.None)).Score);
         Assert.Equal(0, await score.ExpireAsync(10, CancellationToken.None));
     }
+
+    [Fact]
+    [Trait("requirement", "C3")]
+    public async Task A_message_that_is_not_one_to_one_needs_a_consent_in_force_and_no_suppression_and_an_address_is_suppressed_once()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var consent = scope.ServiceProvider.GetRequiredService<ConsentService>();
+        Assert.Equal("noConsent", (await consent.CanSendBulkAsync("eve@example.test", "newsletter", CancellationToken.None)).Reason);
+        await consent.RecordAsync(new NewConsent("eve@example.test", "newsletter"), CancellationToken.None);
+        Assert.True((await consent.CanSendBulkAsync("EVE@example.test", "newsletter", CancellationToken.None)).Allowed);
+        Assert.Equal("noConsent", (await consent.CanSendBulkAsync("eve@example.test", "sales", CancellationToken.None)).Reason);
+        var first = await consent.SuppressAsync("eve@example.test", "complained", CancellationToken.None);
+        var second = await consent.SuppressAsync("eve@example.test", "manual", CancellationToken.None);
+        Assert.True(first.Created);
+        Assert.False(second.Created);
+        Assert.Equal(first.Suppression.Id, second.Suppression.Id);
+        Assert.Equal("suppressed", (await consent.CanSendBulkAsync("eve@example.test", "newsletter", CancellationToken.None)).Reason);
+        await consent.UnsubscribeAsync("eve@example.test", CancellationToken.None);
+        Assert.Single((await consent.ListSuppressionsAsync(null, 10, null, CancellationToken.None)).Items);
+    }
 }
