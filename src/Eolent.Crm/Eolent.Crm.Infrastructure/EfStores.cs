@@ -859,7 +859,11 @@ public sealed class EfProfileStore(EolentDbContext context) : IProfileStore
     /// <inheritdoc />
     public async Task<IReadOnlyList<TagCount>> ListTagsAsync(CancellationToken cancellationToken)
     {
-        var rows = await context.Set<Tag>().AsNoTracking().Select(static t => new { t.LabelKey, t.Label }).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. rows.GroupBy(static r => r.LabelKey).Select(static g => new TagCount(g.Min(static r => r.Label)!, g.Count())).OrderByDescending(static t => t.Count).ThenBy(static t => t.Label, StringComparer.OrdinalIgnoreCase)];
+        // Grouped in the database; the page is capped so a tenant with many labels never loads them all.
+        var rows = await context.Set<Tag>().AsNoTracking().GroupBy(static t => t.LabelKey)
+            .Select(static g => new { Label = g.Min(static t => t.Label)!, Count = g.Count() })
+            .OrderByDescending(static r => r.Count).ThenBy(static r => r.Label).Take(500)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(static r => new TagCount(r.Label, r.Count))];
     }
 }

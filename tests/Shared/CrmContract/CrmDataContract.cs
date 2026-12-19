@@ -663,4 +663,29 @@ public abstract class CrmDataContract
         Assert.Empty(await tags.GetAsync("person", person, CancellationToken.None));
         Assert.Empty(await profiles.GetChangesAsync("person", person, CancellationToken.None));
     }
+
+    [Fact]
+    [Trait("requirement", "P1")]
+    public async Task Two_first_changes_of_one_party_at_once_make_one_profile_and_both_succeed()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        Guid person;
+        await using (var scope = host.CreateAsyncScope())
+        {
+            person = (await scope.ServiceProvider.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson("Eve", "Adams"), CancellationToken.None)).Id;
+        }
+
+        async Task<string> SetAsync(string stage)
+        {
+            using var inner = AmbientTenantContext.Use(TenantA);
+            await using var scope = host.CreateAsyncScope();
+            return (await scope.ServiceProvider.GetRequiredService<ProfileService>().SetStageAsync("person", person, stage, CancellationToken.None)).Profile!.LifecycleStage!;
+        }
+
+        var results = await Task.WhenAll(SetAsync("qualified"), SetAsync("customer"), SetAsync("active"));
+        Assert.Equal(3, results.Length);
+        await using var check = host.CreateAsyncScope();
+        Assert.Equal(3, (await check.ServiceProvider.GetRequiredService<ProfileService>().GetChangesAsync("person", person, CancellationToken.None)).Count);
+    }
 }

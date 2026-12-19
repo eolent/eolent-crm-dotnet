@@ -90,6 +90,9 @@ public static class CrmErrors
 
     /// <summary>A record has the most tags it may have (PRD P4).</summary>
     public const string TagLimit = "Crm.Tags.Limit";
+
+    /// <summary>The party was erased (PRD D2): its profile and tags are not written again.</summary>
+    public const string ProfileErased = "Crm.Profiles.Erased";
 }
 
 /// <summary>Small helpers for text that comes from a client.</summary>

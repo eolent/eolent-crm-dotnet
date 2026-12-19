@@ -58,5 +58,7 @@
   "Crm.Capture.Processing.Title": "Stále se zpracovává",
   "Crm.Capture.Processing.Detail": "První doručení tohoto odeslání se ještě zpracovává, zkuste to později.",
   "Crm.Tags.Limit.Title": "Záznam má nejvíce štítků",
-  "Crm.Tags.Limit.Detail": "Záznam může mít nejvýše 50 štítků."
+  "Crm.Tags.Limit.Detail": "Záznam může mít nejvýše 50 štítků.",
+  "Crm.Profiles.Erased.Title": "Strana byla vymazána",
+  "Crm.Profiles.Erased.Detail": "Profil a štítky vymazané strany se znovu nezapisují."
 }

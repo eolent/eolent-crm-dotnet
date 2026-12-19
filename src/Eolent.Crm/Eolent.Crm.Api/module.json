@@ -802,6 +802,12 @@
       "status": 422,
       "description": "A record has the most tags it may have (50).",
       "arguments": []
+    },
+    {
+      "code": "Crm.Profiles.Erased",
+      "status": 422,
+      "description": "The party was erased; its profile and tags are not written again.",
+      "arguments": []
     }
   ],
   "operations": [
@@ -1348,7 +1354,7 @@
       "operationId": "crmTagsList",
       "method": "GET",
       "path": "/api/v1/crm/tags",
-      "description": "The tag labels of the tenant with how many records carry each, most used first.",
+      "description": "The tag labels of the tenant with how many records carry each, most used first, at most 500.",
       "permission": "Crm.Profiles.Read",
       "tenancy": "tenantScoped",
       "entity": "Tag"

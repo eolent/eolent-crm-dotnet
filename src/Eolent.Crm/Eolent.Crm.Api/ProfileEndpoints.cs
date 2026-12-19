@@ -71,7 +71,7 @@ internal static class ProfileEndpoints
             .Produces<StageChangeListResponse>(StatusCodes.Status200OK);
         endpoints.MapGet("/api/v1/crm/tags", (Func<HttpContext, TagService, Task<IResult>>)ListTagsAsync)
             .RequirePermission("Crm.Profiles.Read")
-            .EolentOperation(Module, "crmTagsList", Tenancy.TenantScoped, "Tag", "The tag labels of the tenant with how many records carry each, most used first.")
+            .EolentOperation(Module, "crmTagsList", Tenancy.TenantScoped, "Tag", "The tag labels of the tenant with how many records carry each, most used first, at most 500.")
             .Produces<TagCountListResponse>(StatusCodes.Status200OK);
         endpoints.MapGet("/api/v1/crm/tags/{recordKind}/{recordId}", (Func<string, string, HttpContext, TagService, Task<IResult>>)GetTagsAsync)
             .RequirePermission("Crm.Profiles.Read")

@@ -45,7 +45,7 @@ public sealed record ProfileEventData(Guid ProfileId, string PartyKind, Guid Par
 public sealed record ProfileView(CrmProfile? Profile, string PartyKind, Guid PartyId, IReadOnlyList<string> Tags, int Score, IReadOnlyList<ScoreEntry> Entries);
 
 /// <summary>A tag label of the tenant and how many records carry it.</summary>
-/// <param name="Label">The label as first typed.</param>
+/// <param name="Label">The alphabetically first spelling of the label (spellings differing in case or accents count as one).</param>
 /// <param name="Count">How many records have it.</param>
 public sealed record TagCount(string Label, int Count);
 
@@ -112,7 +112,7 @@ public sealed class ProfileService(
         return await store.FindAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false) is { } profile ? await store.GetChangesAsync(profile.Id, cancellationToken).ConfigureAwait(false) : [];
     }
 
-    /// <summary>Sets or clears the owner (PRD P2): an active user; audited; a change publishes <c>crm.profile.owner-changed</c>.</summary>
+    /// <summary>Sets or clears the owner (PRD P2): an active user; audited; a change publishes <c>crm.profile.owner-changed</c>. An erased party is refused (<see cref="CrmErrors.ProfileErased"/>).</summary>
     public async Task<ProfileView> SetOwnerAsync(string partyKind, Guid partyId, Guid? ownerId, CancellationToken cancellationToken)
     {
         await RequirePartyAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
@@ -121,20 +121,25 @@ public sealed class ProfileService(
             throw new EolentValidationException([new ValidationItem(CrmErrors.OwnerInvalid, "ownerId")]);
         }
 
-        var profile = await EnsureProfileAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
-        if (profile.OwnerId != ownerId)
+        // Two first changes of one party at once race on the unique index: the one that lost runs again, finds the profile and changes it.
+        await CrmTransactions.RunAsync(unit, async token =>
         {
-            profile.OwnerId = ownerId;
-            profile.UpdatedAt = time.GetUtcNow();
-            audit.RecordAction(Module, Entity, profile.Id.ToString(), "set-owner");
-            outbox.Publish(CrmProfileEvents.OwnerChanged, new ProfileEventData(profile.Id, partyKind, partyId), profile.Id.ToString());
-        }
+            var profile = await EnsureProfileAsync(partyKind, partyId, token).ConfigureAwait(false);
+            if (profile.OwnerId != ownerId)
+            {
+                profile.OwnerId = ownerId;
+                profile.UpdatedAt = time.GetUtcNow();
+                audit.RecordAction(Module, Entity, profile.Id.ToString(), "set-owner");
+                outbox.Publish(CrmProfileEvents.OwnerChanged, new ProfileEventData(profile.Id, partyKind, partyId), profile.Id.ToString());
+            }
 
-        await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await unit.CommitAsync(token).ConfigureAwait(false);
+            return 0;
+        }, cancellationToken).ConfigureAwait(false);
         return await ViewAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Moves the lifecycle stage (PRD P3): a code of the tenant's active list; every change is kept and publishes <c>crm.profile.stage-changed</c>. The same stage changes nothing.</summary>
+    /// <summary>Moves the lifecycle stage (PRD P3): a code of the tenant's active list; every change is kept and publishes <c>crm.profile.stage-changed</c>. The same stage changes nothing. An erased party is refused.</summary>
     public Task<ProfileView> SetStageAsync(string partyKind, Guid partyId, string? stage, CancellationToken cancellationToken)
         => SetStageAsync(partyKind, partyId, stage, null, null, cancellationToken);
 
@@ -143,19 +148,34 @@ public sealed class ProfileService(
     {
         await RequirePartyAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
         var code = await options.RequireActiveAsync(OptionKinds.LifecycleStage, CrmText.Clean(stage) ?? throw new EolentValidationException([ValidationItem.Required("stage")]), "stage", cancellationToken).ConfigureAwait(false);
-        var profile = await EnsureProfileAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
-        if (!string.Equals(profile.LifecycleStage, code, StringComparison.Ordinal))
+        await CrmTransactions.RunAsync(unit, async token =>
         {
-            var now = time.GetUtcNow();
-            store.Add(new StageChange { Id = ids.NewId(), ProfileId = profile.Id, FromStage = profile.LifecycleStage, ToStage = code!, ChangedAt = now, ChangedBy = ruleId is null ? callers.Current?.Id : null, RuleId = ruleId, SignalId = signalId });
-            profile.LifecycleStage = code;
-            profile.UpdatedAt = now;
-            audit.RecordAction(Module, Entity, profile.Id.ToString(), "set-stage");
-            outbox.Publish(CrmProfileEvents.StageChanged, new ProfileEventData(profile.Id, partyKind, partyId, ruleId, signalId), profile.Id.ToString());
-        }
+            var profile = await EnsureProfileAsync(partyKind, partyId, token).ConfigureAwait(false);
+            if (!string.Equals(profile.LifecycleStage, code, StringComparison.Ordinal))
+            {
+                var now = time.GetUtcNow();
+                store.Add(new StageChange { Id = ids.NewId(), ProfileId = profile.Id, FromStage = profile.LifecycleStage, ToStage = code!, ChangedAt = now, ChangedBy = ruleId is null ? callers.Current?.Id : null, RuleId = ruleId, SignalId = signalId });
+                profile.LifecycleStage = code;
+                profile.UpdatedAt = now;
+                audit.RecordAction(Module, Entity, profile.Id.ToString(), "set-stage");
+                outbox.Publish(CrmProfileEvents.StageChanged, new ProfileEventData(profile.Id, partyKind, partyId, ruleId, signalId), profile.Id.ToString());
+            }
 
-        await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await unit.CommitAsync(token).ConfigureAwait(false);
+            return 0;
+        }, cancellationToken).ConfigureAwait(false);
         return await ViewAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Refuses to write to an erased party (PRD D2): its profile stays cleared, its tags stay removed.</summary>
+    internal async Task RequireNotErasedAsync(string partyKind, Guid partyId, CancellationToken cancellationToken)
+    {
+        var erased = await store.FindAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false) is { ErasedAt: not null }
+            || (partyKind == RecordKinds.Person && await people.GetAsync(partyId, cancellationToken).ConfigureAwait(false) is { IsErased: true });
+        if (erased)
+        {
+            throw EolentException.Of(CrmErrors.ProfileErased, 422);
+        }
     }
 
     /// <summary>Whether a Parties person or company exists, active or not.</summary>
@@ -174,6 +194,7 @@ public sealed class ProfileService(
 
     private async Task<CrmProfile> EnsureProfileAsync(string partyKind, Guid partyId, CancellationToken cancellationToken)
     {
+        await RequireNotErasedAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
         if (await store.FindAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false) is { } existing)
         {
             return existing;
@@ -217,37 +238,39 @@ public sealed class TagService(
         return [.. (await store.GetTagsAsync(recordKind, recordId, cancellationToken).ConfigureAwait(false)).Select(static t => t.Label).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>Adds a tag (PRD P4): up to 50 tags of up to 50 characters, matched without regard to case and accents; a tag the record has already changes nothing.</summary>
+    /// <summary>Adds a tag (PRD P4): up to 50 tags of up to 50 characters (code points), matched without regard to case and accents; a tag the record has already changes nothing. The count and the insert run in one serialisable unit, so two adds at once cannot pass the limit together. An erased party is refused.</summary>
     public async Task<IReadOnlyList<string>> AddAsync(string recordKind, Guid recordId, string? label, CancellationToken cancellationToken)
     {
         await RequireRecordAsync(recordKind, recordId, cancellationToken).ConfigureAwait(false);
+        if (recordKind is RecordKinds.Person or RecordKinds.Company)
+        {
+            await profiles.RequireNotErasedAsync(recordKind, recordId, cancellationToken).ConfigureAwait(false);
+        }
+
         var text = CrmText.Clean(label);
-        if (text is null || text.Length > MaxLabel)
+        if (text is null || text.EnumerateRunes().Count() > MaxLabel)
         {
             throw new EolentValidationException([ValidationItem.Invalid("label")]);
         }
 
         var key = KeyOf(text);
-        var existing = await store.GetTagsAsync(recordKind, recordId, cancellationToken).ConfigureAwait(false);
-        if (existing.All(t => t.LabelKey != key))
+        await CrmTransactions.RunAsync(unit, async token =>
         {
-            if (existing.Count >= MaxTags)
+            var existing = await store.GetTagsAsync(recordKind, recordId, token).ConfigureAwait(false);
+            if (existing.All(t => t.LabelKey != key))
             {
-                throw EolentException.Of(CrmErrors.TagLimit, 422);
+                if (existing.Count >= MaxTags)
+                {
+                    throw EolentException.Of(CrmErrors.TagLimit, 422);
+                }
+
+                store.Add(new Tag { Id = ids.NewId(), RecordKind = recordKind, RecordId = recordId, Label = text, LabelKey = key });
+                audit.RecordAction("crm", "Tag", recordId.ToString(), "add");
+                await unit.CommitAsync(token).ConfigureAwait(false);
             }
 
-            store.Add(new Tag { Id = ids.NewId(), RecordKind = recordKind, RecordId = recordId, Label = text, LabelKey = key });
-            audit.RecordAction("crm", "Tag", recordId.ToString(), "add");
-            try
-            {
-                await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (UniqueViolationException)
-            {
-                // The same tag was added at the same time: it is there, which is what was asked.
-            }
-        }
-
+            return 0;
+        }, cancellationToken).ConfigureAwait(false);
         return await GetAsync(recordKind, recordId, cancellationToken).ConfigureAwait(false);
     }
 
@@ -267,7 +290,7 @@ public sealed class TagService(
         return await GetAsync(recordKind, recordId, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The tenant's labels with how many records carry each.</summary>
+    /// <summary>The tenant's labels with how many records carry each, most used first, at most 500.</summary>
     public Task<IReadOnlyList<TagCount>> ListAsync(CancellationToken cancellationToken) => store.ListTagsAsync(cancellationToken);
 
     /// <summary>The comparison key of a label: lower case, without accents.</summary>

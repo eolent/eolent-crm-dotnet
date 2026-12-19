@@ -123,6 +123,14 @@ public sealed class CrmHost : IAsyncDisposable
         return (verdict.Allowed, verdict.Reason);
     });
 
+    /// <summary>Stores a score entry for a target such as <c>person:&lt;id&gt;</c>, as a score rule would.</summary>
+    public Task AddScoreEntryAsync(string targetKey, int points, DateTimeOffset? expiresAt) => InScopeAsync(async sp =>
+    {
+        sp.GetRequiredService<IRuleStore>().Add(new Eolent.Crm.Domain.ScoreEntry { Id = Guid.NewGuid(), TargetKey = targetKey, RuleId = Guid.NewGuid(), Points = points, TriggerKey = "test", CreatedAt = DateTimeOffset.UtcNow, ExpiresAt = expiresAt });
+        await sp.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        return 0;
+    });
+
     /// <summary>A client with no credentials, as the mail provider's.</summary>
     public HttpClient Anonymous() => _app.GetTestClient();
 

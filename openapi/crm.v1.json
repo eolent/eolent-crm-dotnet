@@ -13144,7 +13144,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "The tag labels of the tenant with how many records carry each, most used first.",
+        "summary": "The tag labels of the tenant with how many records carry each, most used first, at most 500.",
         "x-eolent-permission": "Crm.Profiles.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -13154,7 +13154,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The tag labels of the tenant with how many records carry each, most used first.",
+            "description": "The tag labels of the tenant with how many records carry each, most used first, at most 500.",
             "content": {
               "application/json": {
                 "schema": {
