@@ -584,9 +584,10 @@ public sealed class RuleEngine(
             dirty = true;
         }
 
-        if (dirty && lead is not null)
+        if (pending != 0 && lead is not null)
         {
-            lead.Score = await store.SumLiveAsync(target, now, cancellationToken).ConfigureAwait(false) + pending;
+            // The tracked lead already holds the total, including awards of earlier steps of this run that are not saved yet; the new live points are added to it.
+            lead.Score += pending;
         }
 
         if (lead is null)
@@ -650,6 +651,7 @@ public sealed class RuleEngine(
     {
         Guid? owner = null;
         Guid? byRule = null;
+        var disabled = false;
         foreach (var custom in assigners)
         {
             if (await custom.ChooseOwnerAsync(lead, cancellationToken).ConfigureAwait(false) is { } chosen && await IsActiveAsync(chosen, cancellationToken).ConfigureAwait(false))
@@ -665,6 +667,7 @@ public sealed class RuleEngine(
             {
                 if (!Evaluable(rule))
                 {
+                    disabled = true;
                     continue;
                 }
 
@@ -685,7 +688,8 @@ public sealed class RuleEngine(
 
         if (owner is not { } user)
         {
-            return false;
+            // A rule switched off above is a change that has to be saved.
+            return disabled;
         }
 
         lead.OwnerId = user;
