@@ -118,6 +118,21 @@ public sealed class Lead : ITenantScoped, IVersioned
     /// <summary>When the row was created.</summary>
     public DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>The Parties person the lead became (PRD L5), stored as soon as the step is done so a repeated conversion finds it (X3).</summary>
+    public Guid? ConvertedPersonId { get; set; }
+
+    /// <summary>The Parties company the lead became, or null (PRD L5).</summary>
+    public Guid? ConvertedCompanyId { get; set; }
+
+    /// <summary>The Parties membership that links the converted person and company, or null (PRD L5).</summary>
+    public Guid? ConvertedMembershipId { get; set; }
+
+    /// <summary>The opportunity made by the conversion, or null (PRD L5).</summary>
+    public Guid? ConvertedOpportunityId { get; set; }
+
+    /// <summary>When the conversion finished; set with the status <c>converted</c>.</summary>
+    public DateTimeOffset? ConvertedAt { get; set; }
+
     /// <summary>The concurrency token and the version the API shows; the data layer sets it on every change.</summary>
     [AuditIgnore]
     public string Version { get; set; } = string.Empty;

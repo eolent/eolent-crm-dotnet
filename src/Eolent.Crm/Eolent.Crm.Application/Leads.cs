@@ -77,6 +77,9 @@ public static class CrmEvents
     /// <summary>A lead changed status.</summary>
     public const string LeadStatusChanged = "crm.lead.status-changed";
 
+    /// <summary>A lead was converted to a person, and maybe a company and an opportunity (ids only).</summary>
+    public const string LeadConverted = "crm.lead.converted";
+
     /// <summary>An opportunity was created.</summary>
     public const string OpportunityCreated = "crm.opportunity.created";
 

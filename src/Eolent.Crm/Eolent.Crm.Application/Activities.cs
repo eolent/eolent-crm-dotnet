@@ -101,6 +101,12 @@ public interface IActivityStore
     /// <summary>The links, tracked.</summary>
     Task<IReadOnlyList<ActivityLink>> GetLinksAsync(Guid activityId, CancellationToken cancellationToken);
 
+    /// <summary>Every link to one record (its <see cref="RecordKinds.Key"/>), tracked.</summary>
+    Task<IReadOnlyList<ActivityLink>> GetLinksToRecordAsync(string recordKey, CancellationToken cancellationToken);
+
+    /// <summary>The ids of the activities that have a link to one record.</summary>
+    Task<IReadOnlySet<Guid>> GetLinkedActivityIdsAsync(string recordKey, CancellationToken cancellationToken);
+
     /// <summary>The attendees, tracked.</summary>
     Task<IReadOnlyList<ActivityAttendee>> GetAttendeesAsync(Guid activityId, CancellationToken cancellationToken);
 

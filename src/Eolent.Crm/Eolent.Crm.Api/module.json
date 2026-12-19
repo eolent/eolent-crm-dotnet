@@ -357,6 +357,12 @@
       "description": "A lead moved to another status."
     },
     {
+      "name": "crm.lead.converted",
+      "direction": "publishes",
+      "entity": "Lead",
+      "description": "A lead was converted; the data carries the ids of the person, company and opportunity."
+    },
+    {
       "name": "crm.opportunity.created",
       "direction": "publishes",
       "entity": "Opportunity",
@@ -739,6 +745,15 @@
       "path": "/api/v1/crm/leads/{leadId}",
       "description": "Change a lead (JSON Merge Patch); a converted or merged lead is final and is refused with 409.",
       "permission": "Crm.Leads.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
+      "operationId": "crmLeadsConvert",
+      "method": "POST",
+      "path": "/api/v1/crm/leads/{leadId}/actions/convert",
+      "description": "Convert a lead: the person (an existing one by id or a new one made from the lead), optionally a company (existing or new; none for a private individual) with the membership of the person in it, and optionally an opportunity. The lead's activities move to the person and the lead becomes converted. Parties' own rules apply; a refusal names the existing record and the steps that finished before it stay, so repeating the call finishes the rest without creating anything twice. A converted or merged lead answers 409 Crm.Leads.Final. Needs Crm.Leads.Convert.",
+      "permission": "Crm.Leads.Convert",
       "tenancy": "tenantScoped",
       "entity": "Lead"
     },
