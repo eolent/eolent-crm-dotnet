@@ -266,6 +266,20 @@
       "name": "Crm.Scores.Expire.Run",
       "displayName": "Start the score expiry run",
       "parent": "Crm.Scores.Expire"
+    },
+    {
+      "name": "Crm.Nurture",
+      "displayName": "Nurture steps"
+    },
+    {
+      "name": "Crm.Nurture.Send",
+      "displayName": "Send due nurture steps",
+      "parent": "Crm.Nurture"
+    },
+    {
+      "name": "Crm.Nurture.Send.Run",
+      "displayName": "Start the nurture send run",
+      "parent": "Crm.Nurture.Send"
     }
   ],
   "settings": [
@@ -285,11 +299,25 @@
       "scope": "tenant"
     },
     {
+      "name": "Crm.Suppression.HashKey",
+      "displayName": "Key of the erased suppression entries",
+      "description": "The key of the hash that keeps an erased lead's address suppressed without storing it. Set it before the first erasure and keep it: a change makes earlier entries stop matching. When empty, a key derived from the tenant is used.",
+      "valueType": "secret",
+      "scope": "tenant"
+    },
+    {
       "name": "Crm.Signals.CreateLeadForUnknown",
       "displayName": "Create a lead for an unknown signal address",
       "description": "A signal about an e-mail address that matches no lead or person creates a lead (source product) when on, and is refused when off.",
       "valueType": "boolean",
       "default": true,
+      "scope": "tenant"
+    },
+    {
+      "name": "Crm.Unsubscribe.BaseUrl",
+      "displayName": "Public address for unsubscribe links",
+      "description": "The public address of the application, such as https://crm.example.com. Messages that are not one-to-one (nurture steps) carry an unsubscribe link that starts with it; without it none is sent.",
+      "valueType": "string",
       "scope": "tenant"
     }
   ],
@@ -387,6 +415,12 @@
       "description": "An address that must not receive messages that are not one-to-one.",
       "tenancy": "tenantScoped",
       "auditing": true
+    },
+    {
+      "name": "NurtureStep",
+      "description": "One message a nurture rule will send, or sent, to one recipient.",
+      "tenancy": "tenantScoped",
+      "auditing": false
     }
   ],
   "events": [
@@ -473,6 +507,34 @@
       "direction": "publishes",
       "entity": "EmailMessage",
       "description": "An inbound e-mail was logged or put on the review list (ids and counts only)."
+    },
+    {
+      "name": "crm.lead.erased",
+      "direction": "publishes",
+      "entity": "Lead",
+      "description": "A lead was erased on a data-protection request; the data carries the id only."
+    },
+    {
+      "name": "crm.opportunity.erased",
+      "direction": "publishes",
+      "entity": "Opportunity",
+      "description": "An opportunity was erased on a data-protection request; the data carries the id only."
+    },
+    {
+      "name": "crm.party.erased",
+      "direction": "publishes",
+      "description": "What the module kept about an erased Parties person or company was erased; the data carries the party id only.",
+      "entity": "Signal"
+    },
+    {
+      "name": "parties.person.erased",
+      "direction": "subscribes",
+      "description": "Consumed by this module, which erases the signal data and the logged-mail rows of the person."
+    },
+    {
+      "name": "parties.company.erased",
+      "direction": "subscribes",
+      "description": "Consumed by this module, which erases the signal data of the company."
     }
   ],
   "jobs": [
@@ -523,6 +585,22 @@
       },
       "missedRuns": "runOnce",
       "runPermission": "Crm.Scores.Expire.Run"
+    },
+    {
+      "name": "Crm.Nurture.Send.Run",
+      "displayName": "Send the due nurture steps",
+      "schedule": {
+        "cron": "*/15 * * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT10M",
+      "retry": {
+        "maxAttempts": 3,
+        "backoff": "PT1M"
+      },
+      "missedRuns": "runOnce",
+      "runPermission": "Crm.Nurture.Send.Run"
     }
   ],
   "errors": [
@@ -875,6 +953,15 @@
       "entity": "Lead"
     },
     {
+      "operationId": "crmLeadsErase",
+      "method": "POST",
+      "path": "/api/v1/crm/leads/{leadId}/actions/erase",
+      "description": "Erase the personal data of a lead on a data-protection request, in place and for good: name, e-mail, phone, company name and note are replaced or cleared, the address is free for a new lead, the lead's address is removed from every logged message (a message nobody else is on loses subject, stored body and attachment names), the data of its signals and its consent and suppression rows are removed, and crm.lead.erased is published. Ids stay. A repeat answers 204 and changes nothing. Needs Crm.Erase.",
+      "permission": "Crm.Erase",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
       "operationId": "crmLeadsSetStatus",
       "method": "POST",
       "path": "/api/v1/crm/leads/{leadId}/actions/set-status",
@@ -970,6 +1057,15 @@
       "path": "/api/v1/crm/opportunities/{opportunityId}",
       "description": "Change an opportunity (JSON Merge Patch); the probability changes only while it is open.",
       "permission": "Crm.Opportunities.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Opportunity"
+    },
+    {
+      "operationId": "crmOpportunitiesErase",
+      "method": "POST",
+      "path": "/api/v1/crm/opportunities/{opportunityId}/actions/erase",
+      "description": "Erase the personal data of an opportunity on a data-protection request, in place and for good: the name is replaced, contacts and related-document titles are removed, the bodies of the activities linked only to it are removed and so is its logged mail; stage, value, dates and history stay. A repeat answers 204 and changes nothing. Needs Crm.Erase.",
+      "permission": "Crm.Erase",
       "tenancy": "tenantScoped",
       "entity": "Opportunity"
     },

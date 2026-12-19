@@ -40,12 +40,15 @@ public sealed record SuppressionListResponse(IReadOnlyList<SuppressionResponse> 
 public sealed record AddSuppressionBody(string? Address, string? Reason);
 
 /// <summary>Makes and reads the signed token of the unsubscribe link (PRD C4): it names the tenant and the address, needs no sign-in and cannot be forged.</summary>
-public sealed class UnsubscribeTokens(IDataProtectionProvider provider)
+public sealed class UnsubscribeTokens(IDataProtectionProvider provider) : IUnsubscribeLinks
 {
     private readonly IDataProtector _protector = provider.CreateProtector("Eolent.Crm.Unsubscribe.v1");
 
     /// <summary>The token for an address of a tenant.</summary>
     public string Create(Guid tenantId, string addressKey) => _protector.Protect($"{tenantId:N}|{addressKey}");
+
+    /// <inheritdoc />
+    public string CreateToken(Guid tenantId, string addressKey) => Create(tenantId, addressKey);
 
     /// <summary>The tenant and the address a token names, or null when it is not one of ours.</summary>
     public (Guid TenantId, string AddressKey)? Read(string token)
@@ -112,7 +115,7 @@ internal static class ConsentEndpoints
 
     private static ConsentResponse Show(ConsentRecord r) => new(r.Id, r.AddressKey, r.Purpose, r.Basis, r.GivenAt, r.Source, r.WithdrawnAt);
 
-    private static SuppressionResponse Show(Suppression s) => new(s.Id, s.AddressKey, s.Reason, s.AddedAt, s.AddedBy);
+    private static SuppressionResponse Show(Suppression s) => new(s.Id, SuppressionHasher.IsHash(s.AddressKey) ? "[erased]" : s.AddressKey, s.Reason, s.AddedAt, s.AddedBy);
 
     private static async Task<T> BodyAsync<T>(HttpContext context)
         where T : class

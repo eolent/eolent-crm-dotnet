@@ -152,6 +152,7 @@ public static class CrmEndpoints
         SignalEndpoints.Map(endpoints);
         RuleEndpoints.Map(endpoints);
         ConsentEndpoints.Map(endpoints);
+        ErasureEndpoints.Map(endpoints);
         EmailEndpoints.Map(endpoints);
         return endpoints;
     }

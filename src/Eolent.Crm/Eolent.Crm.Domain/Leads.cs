@@ -133,6 +133,9 @@ public sealed class Lead : ITenantScoped, IVersioned
     /// <summary>When the conversion finished; set with the status <c>converted</c>.</summary>
     public DateTimeOffset? ConvertedAt { get; set; }
 
+    /// <summary>When the lead was erased on a data-protection request (PRD D1), or null.</summary>
+    public DateTimeOffset? ErasedAt { get; set; }
+
     /// <summary>The sum of the live score entries, kept in step by the rules (PRD P5, RL3); 0 without any.</summary>
     [AuditIgnore]
     public int Score { get; set; }
