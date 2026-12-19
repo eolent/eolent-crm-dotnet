@@ -249,13 +249,13 @@ public sealed partial class SuppressionHasher(ISettings settings, ITenantContext
     /// <summary>Whether a suppression entry holds a hash and not an address.</summary>
     public static bool IsHash(string addressKey) => addressKey.StartsWith(Prefix, StringComparison.Ordinal);
 
-    /// <summary>The hash of a normalised address.</summary>
-    public async Task<string> HashAsync(string addressKey, CancellationToken cancellationToken)
+    /// <summary>The hash of a normalised address. The missing-key warning is for the caller that stores the hash (erasure); a lookup does not repeat it.</summary>
+    public async Task<string> HashAsync(string addressKey, CancellationToken cancellationToken, bool warnWhenKeyMissing = false)
     {
         ArgumentNullException.ThrowIfNull(addressKey);
         var tenant = tenants.CurrentTenantId;
         var configured = await settings.GetAsync<string>(CrmErasureSettings.SuppressionHashKey, new SettingContext(tenant), cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrEmpty(configured))
+        if (string.IsNullOrEmpty(configured) && warnWhenKeyMissing)
         {
             // The derived key gives no protection against someone who has the table (PRD D4): a production host sets the key.
             NoKey(log, tenant ?? Guid.Empty);
