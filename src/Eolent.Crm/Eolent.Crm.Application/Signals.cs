@@ -258,12 +258,15 @@ public sealed class CrmFacade(LeadService leads, SignalService signals, Activity
             throw new Eolent.Kernel.Errors.EolentValidationException([Eolent.Kernel.Errors.ValidationItem.Invalid("limit")]);
         }
 
-        // The rules of the HTTP timeline hold here too: signals need Crm.Signals.Read and the subject of logged mail Crm.Email.Read.
-        var caller = callers.Current;
-        var maySignals = caller is not null && await permissions.HasAsync(caller, "Crm.Signals.Read", cancellationToken).ConfigureAwait(false);
-        var mayMail = caller is not null && await permissions.HasAsync(caller, "Crm.Email.Read", cancellationToken).ConfigureAwait(false);
-        var page = await activities.TimelineAsync(RecordKinds.Key(record.Kind, record.Id, null, null, null), limit, null, cancellationToken, maySignals).ConfigureAwait(false);
-        return [.. page.Items.Select(i => new CrmTimelineEntry(i.Type, i.Id, i.At, i.Kind, i.Kind == ActivityKinds.Email && !mayMail ? null : i.Subject))];
+        // The rules of the HTTP timeline hold here too, and with no caller nothing is shown (fail closed).
+        var access = await TimelineAccess.ForAsync(callers, permissions, cancellationToken).ConfigureAwait(false);
+        if (!access.Activities)
+        {
+            throw EolentException.Forbidden();
+        }
+
+        var page = await activities.TimelineAsync(RecordKinds.Key(record.Kind, record.Id, null, null, null), limit, null, cancellationToken, access.Signals).ConfigureAwait(false);
+        return [.. page.Items.Select(i => new CrmTimelineEntry(i.Type, i.Id, i.At, i.Kind, i.Kind == ActivityKinds.Email && !access.Mail ? null : i.Subject))];
     }
 
     private static void CheckRecord(CrmRecordRef record)

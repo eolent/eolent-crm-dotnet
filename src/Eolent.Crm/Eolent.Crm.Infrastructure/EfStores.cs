@@ -300,7 +300,7 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
         var activities = context.Set<ActivityLink>().AsNoTracking().Where(l => l.RecordKey == recordKey).Join(context.Set<Activity>().AsNoTracking(), static l => l.ActivityId, static a => a.Id, static (_, a) => a);
         if (before is not null)
         {
-            // Items of one time are ordered by source (activity, then status or stage change), then by id in the database's own order.
+            // Items of one time are ordered by source (TimelineItem.Rank), then by id. Guid.CompareTo is translated by each provider, so the keyset follows the database's own Guid order (on SQL Server not the byte order of the Guid in memory); the order is stable within one database, which is all a cursor needs.
             var (at, id) = (before.At, before.Id);
             activities = before.Rank == 0 ? activities.Where(a => a.At < at || (a.At == at && a.Id.CompareTo(id) < 0)) : activities.Where(a => a.At < at);
         }
@@ -319,6 +319,7 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
                 if (before is not null)
                 {
                     var (at, id, rank) = (before.At, before.Id, before.Rank);
+                    // Rank thresholds (TimelineItem.Rank: activity 0, status 1, stage 2, signal 3): the cursor's source decides whether this source's items of the same time came before it on the page.
                     changes = rank < 1 ? changes.Where(c => c.At <= at) : rank == 1 ? changes.Where(c => c.At < at || (c.At == at && c.Id.CompareTo(id) < 0)) : changes.Where(c => c.At < at);
                 }
 
@@ -333,6 +334,7 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
                 if (before is not null)
                 {
                     var (at, id, rank) = (before.At, before.Id, before.Rank);
+                    // Same thresholds: a stage change is source 2.
                     changes = rank < 2 ? changes.Where(c => c.ChangedAt <= at) : rank == 2 ? changes.Where(c => c.ChangedAt < at || (c.ChangedAt == at && c.Id.CompareTo(id) < 0)) : changes.Where(c => c.ChangedAt < at);
                 }
 
@@ -354,6 +356,7 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
                 if (before is not null)
                 {
                     var (at, id, rank) = (before.At, before.Id, before.Rank);
+                    // Same thresholds: a signal is source 3, the last of a time.
                     signals = rank < 3 ? signals.Where(s => s.OccurredAt <= at) : signals.Where(s => s.OccurredAt < at || (s.OccurredAt == at && s.Id.CompareTo(id) < 0));
                 }
 
