@@ -346,4 +346,32 @@ public abstract class CrmDataContract
         var links = await sp.GetRequiredService<IActivityStore>().GetLinksAsync(activity.Activity.Id, CancellationToken.None);
         Assert.Equal(RecordKinds.Key(RecordKinds.Person, existing, null, null, null), Assert.Single(links).RecordKey);
     }
+
+    [Fact]
+    [Trait("requirement", "S1")]
+    public async Task A_signal_is_stored_once_per_kind_and_external_id_and_pages_by_time()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var leadId = await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("Eve Adams", "eve@example.test"), CancellationToken.None);
+        var signals = sp.GetRequiredService<SignalService>();
+        var at = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var first = await signals.RecordAsync(new NewSignal("signed-up", "e1", at, LeadId: leadId), CancellationToken.None);
+        var again = await signals.RecordAsync(new NewSignal("signed-up", "e1", at.AddDays(1), LeadId: leadId), CancellationToken.None);
+        Assert.True(first.Created);
+        Assert.False(again.Created);
+        Assert.Equal(first.Signal.Id, again.Signal.Id);
+        for (var i = 0; i < 3; i++)
+        {
+            await signals.RecordAsync(new NewSignal("first-deploy", "d" + i, at.AddHours(i), LeadId: leadId), CancellationToken.None);
+        }
+
+        var page = await signals.ListAsync(new SignalFilter(null, RecordKinds.Lead, leadId), 2, null, CancellationToken.None);
+        Assert.True(page.HasMore);
+        var next = await signals.ListAsync(new SignalFilter(null, RecordKinds.Lead, leadId), 2, new ActivityPosition(page.Items[^1].OccurredAt, page.Items[^1].Id), CancellationToken.None);
+        Assert.Equal(2, next.Items.Count);
+        Assert.Equal(4, page.Items.Concat(next.Items).Select(static s => s.Id).Distinct().Count());
+    }
 }

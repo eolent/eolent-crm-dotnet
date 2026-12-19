@@ -50,5 +50,7 @@
   "Crm.Email.NotPending.Title": "The message is not waiting",
   "Crm.Email.NotPending.Detail": "Only a message on the review list can be linked or ignored.",
   "Crm.Mail.Processing.Title": "Still processing",
-  "Crm.Mail.Processing.Detail": "The first delivery of this message is still being processed; retry later."
+  "Crm.Mail.Processing.Detail": "The first delivery of this message is still being processed; retry later.",
+  "Crm.Signals.UnknownSubject.Title": "No lead or person has this address",
+  "Crm.Signals.UnknownSubject.Detail": "The signal is about an address that matches no lead or person, and creating leads for unknown addresses is switched off."
 }

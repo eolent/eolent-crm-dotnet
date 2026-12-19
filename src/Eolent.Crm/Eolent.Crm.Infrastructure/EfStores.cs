@@ -513,3 +513,46 @@ public sealed class EfEmailStore(EolentDbContext context) : IEmailStore
     /// <inheritdoc />
     public void Add(EmailParticipant participant) => context.Set<EmailParticipant>().Add(participant);
 }
+
+/// <summary>The signal tables on the kernel's data context (PRD S1, S2).</summary>
+public sealed class EfSignalStore(EolentDbContext context) : ISignalStore
+{
+    /// <inheritdoc />
+    public Task<Signal?> FindAsync(string kind, string externalId, CancellationToken cancellationToken)
+        => context.Set<Signal>().AsNoTracking().SingleOrDefaultAsync(s => s.Kind == kind && s.ExternalId == externalId, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<Signal?> GetAsync(Guid id, CancellationToken cancellationToken) => context.Set<Signal>().AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<SignalPage> ListAsync(SignalFilter filter, int limit, ActivityPosition? after, CancellationToken cancellationToken)
+    {
+        var items = context.Set<Signal>().AsNoTracking();
+        if (filter.Kind is { } kind)
+        {
+            items = items.Where(s => s.Kind == kind);
+        }
+
+        if (filter.RecordId is { } id)
+        {
+            items = filter.RecordKind switch
+            {
+                RecordKinds.Lead => items.Where(s => s.LeadId == id),
+                RecordKinds.Person => items.Where(s => s.PersonId == id),
+                _ => items.Where(s => s.CompanyId == id),
+            };
+        }
+
+        if (after is not null)
+        {
+            var (at, afterId) = (after.At, after.Id);
+            items = items.Where(s => s.OccurredAt < at || (s.OccurredAt == at && s.Id.CompareTo(afterId) < 0));
+        }
+
+        var page = await items.OrderByDescending(static s => s.OccurredAt).ThenByDescending(static s => s.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new SignalPage(page.Take(limit).ToList(), page.Count > limit);
+    }
+
+    /// <inheritdoc />
+    public void Add(Signal signal) => context.Set<Signal>().Add(signal);
+}

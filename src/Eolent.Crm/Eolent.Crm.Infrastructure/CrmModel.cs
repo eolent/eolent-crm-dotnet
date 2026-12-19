@@ -121,6 +121,21 @@ public sealed class CrmModel : IModuleModel
             e.HasIndex(static x => new { x.TenantId, x.OpportunityId, x.ChangedAt });
             e.HasIndex(static x => new { x.TenantId, x.ToStageId, x.ChangedAt });
         });
+        modelBuilder.Entity<Signal>(e =>
+        {
+            e.ToTable("crm_signals");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.Kind).HasMaxLength(50).IsRequired();
+            e.Property(static x => x.ExternalId).HasMaxLength(100).IsRequired();
+            e.Property(static x => x.Data).HasMaxLength(4096);
+            // A signal is recorded once (PRD S1, X2).
+            e.HasIndex(static x => new { x.TenantId, x.Kind, x.ExternalId }).IsUnique();
+            e.HasIndex(static x => new { x.TenantId, x.LeadId, x.OccurredAt });
+            e.HasIndex(static x => new { x.TenantId, x.PersonId, x.OccurredAt });
+            e.HasIndex(static x => new { x.TenantId, x.CompanyId, x.OccurredAt });
+            e.HasIndex(static x => new { x.TenantId, x.Kind, x.OccurredAt });
+        });
         modelBuilder.Entity<Activity>(e =>
         {
             e.ToTable("crm_activities");

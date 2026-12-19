@@ -269,6 +269,14 @@
       "description": "The secret the mail provider's inbound parse presents (HTTP Basic password, or the signing secret).",
       "valueType": "secret",
       "scope": "tenant"
+    },
+    {
+      "name": "Crm.Signals.CreateLeadForUnknown",
+      "displayName": "Create a lead for an unknown signal address",
+      "description": "A signal about an e-mail address that matches no lead or person creates a lead (source product) when on, and is refused when off.",
+      "valueType": "boolean",
+      "default": true,
+      "scope": "tenant"
     }
   ],
   "entities": [
@@ -335,6 +343,12 @@
         "subject",
         "body"
       ]
+    },
+    {
+      "name": "Signal",
+      "description": "A fact the customer's product recorded about a lead, person or company; written once.",
+      "tenancy": "tenantScoped",
+      "auditing": false
     }
   ],
   "events": [
@@ -361,6 +375,12 @@
       "direction": "publishes",
       "entity": "Lead",
       "description": "A lead was converted; the data carries the ids of the person, company and opportunity."
+    },
+    {
+      "name": "crm.signal.recorded",
+      "direction": "publishes",
+      "entity": "Signal",
+      "description": "A signal was recorded; the data carries ids and the kind, never the signal's data."
     },
     {
       "name": "crm.opportunity.created",
@@ -592,6 +612,11 @@
       "code": "Crm.Mail.Processing",
       "status": 409,
       "description": "The first delivery of this message is still being processed; retry later."
+    },
+    {
+      "code": "Crm.Signals.UnknownSubject",
+      "status": 422,
+      "description": "The signal is about an address that matches no lead or person, and the tenant setting Crm.Signals.CreateLeadForUnknown is off."
     }
   ],
   "operations": [
@@ -953,6 +978,33 @@
       "permission": "Crm.Pipelines.Manage",
       "tenancy": "tenantScoped",
       "entity": "Pipeline"
+    },
+    {
+      "operationId": "crmSignalsList",
+      "method": "GET",
+      "path": "/api/v1/crm/signals",
+      "description": "The signals by the time they happened, newest first; filter[kind] and filter[record] (lead:<id>, person:<id> or company:<id>).",
+      "permission": "Crm.Signals.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Signal"
+    },
+    {
+      "operationId": "crmSignalsRecord",
+      "method": "POST",
+      "path": "/api/v1/crm/signals",
+      "description": "Record a fact about a lead, a person, a company or an e-mail address: a kind from the tenant's list, an externalId (unique per kind: a repeat answers 200 with the signal recorded first and writes nothing), when it happened and a small data object (up to 4 KiB; keep personal data out of it). An address is attached to the open lead or the person that has it, or creates a lead with source product when Crm.Signals.CreateLeadForUnknown is on (default) and is refused with 422 Crm.Signals.UnknownSubject when it is off. A signal about a converted lead is recorded for the person it became. Needs Crm.Signals.Record; an agent or a service principal may hold it.",
+      "permission": "Crm.Signals.Record",
+      "tenancy": "tenantScoped",
+      "entity": "Signal"
+    },
+    {
+      "operationId": "crmSignalsGet",
+      "method": "GET",
+      "path": "/api/v1/crm/signals/{signalId}",
+      "description": "One signal.",
+      "permission": "Crm.Signals.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Signal"
     },
     {
       "operationId": "crmTimelineList",
