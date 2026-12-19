@@ -67,6 +67,11 @@ public sealed class CaptureTests
         Assert.Equal(HttpStatusCode.BadRequest, (await CaptureAsync(hook, new { name = "Eve Adams", email = "eve@example.test", consent = new { purpose = "Bad Purpose!" } }, "x4b")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await CaptureAsync(hook, new { name = "Eve Adams", email = "eve@example.test", consent = new { purpose = "newsletter", basis = "nope" } }, "x4c")).Status);
         Assert.Empty((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/leads"))).GetProperty("items").EnumerateArray());
+        // A bad lead field is refused before the consent is written: nothing is left behind.
+        Assert.Equal(HttpStatusCode.BadRequest, (await CaptureAsync(hook, new { name = new string('x', 201), email = "eve@example.test", consent = new { purpose = "newsletter" } }, "x4d")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await CaptureAsync(hook, new { name = "Eve Adams", email = "eve@example.test", country = "Czechia", consent = new { purpose = "newsletter" } }, "x4e")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await CaptureAsync(hook, new { name = "Eve Adams", email = "eve@example.test", source = "nope-source", consent = new { purpose = "newsletter" } }, "x4f")).Status);
+        Assert.Empty((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/consent?address=eve@example.test"))).GetProperty("items").EnumerateArray());
         Assert.Equal(HttpStatusCode.OK, (await CaptureAsync(hook, new { name = "Eve Adams", email = "eve@example.test", consent = new { purpose = "newsletter" } }, "x5")).Status);
         Assert.Equal(HttpStatusCode.OK, (await CaptureAsync(hook, new { name = "Eve Adams", email = "eve@example.test", consent = new { purpose = "newsletter" } }, "x5")).Status);
         Assert.Single((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/consent?address=eve@example.test"))).GetProperty("items").EnumerateArray());

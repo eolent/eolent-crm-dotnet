@@ -269,6 +269,17 @@ public sealed class LeadService(
     /// <summary>How many leads match.</summary>
     public Task<int> CountAsync(LeadFilter filter, CancellationToken cancellationToken) => store.CountAsync(filter, cancellationToken);
 
+    /// <summary>Checks what <see cref="CreateAsync"/> checks of the lead's own fields and its source, and writes nothing, so a caller that must do something else first can refuse a bad lead before it does. A duplicate address is not a field problem and is still answered by the create.</summary>
+    public async Task ValidateAsync(NewLead request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var name = CrmText.Clean(request.Name);
+        var email = CrmText.Clean(request.Email);
+        CheckNameOrEmail(name, email);
+        CheckFacts(name, email, CrmText.Clean(request.Phone), CrmText.Clean(request.CompanyName), CrmText.Clean(request.Note), CrmText.Clean(request.Country), CrmText.Clean(request.Language));
+        await options.ResolveSourceAsync(CrmText.Clean(request.Source), cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<Lead> BuildAsync(NewLead request, CancellationToken cancellationToken)
     {
         var name = CrmText.Clean(request.Name);
