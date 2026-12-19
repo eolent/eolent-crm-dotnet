@@ -27,7 +27,9 @@ public sealed record OpportunityPosition(DateTimeOffset CreatedAt, Guid Id);
 /// <param name="CompanyId">One company, or null.</param>
 /// <param name="PersonId">One person (the main contact), or null.</param>
 /// <param name="Text">A text searched in the name.</param>
-public sealed record OpportunityFilter(Guid? PipelineId, Guid? StageId, string? State, Guid? OwnerId, Guid? CompanyId, Guid? PersonId, string? Text);
+/// <param name="Flagged">Only open opportunities with no next step to come (PRD A4).</param>
+/// <param name="Now">The time the flag is judged at; now when empty.</param>
+public sealed record OpportunityFilter(Guid? PipelineId, Guid? StageId, string? State, Guid? OwnerId, Guid? CompanyId, Guid? PersonId, string? Text, bool Flagged = false, DateTimeOffset? Now = null);
 
 /// <summary>A page of opportunities, newest first.</summary>
 public sealed record OpportunityPage(IReadOnlyList<Opportunity> Items, bool HasMore);

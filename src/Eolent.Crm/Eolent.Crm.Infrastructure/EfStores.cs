@@ -234,6 +234,16 @@ public sealed class EfOpportunityStore(EolentDbContext context) : IOpportunitySt
             all = all.Where(o => o.PersonId == person);
         }
 
+        if (filter.Flagged)
+        {
+            // An open opportunity with no next step, or with only overdue ones (PRD A4).
+            var now = filter.Now ?? DateTimeOffset.UtcNow;
+            var open = context.Set<PipelineStage>().Where(s => s.Kind == StageKinds.Open).Select(static s => s.Id);
+            var withStep = context.Set<ActivityLink>().Where(l => l.RecordKind == RecordKinds.Opportunity)
+                .Join(context.Set<Activity>().Where(a => a.DoneAt == null && ((a.Kind == ActivityKinds.Task && (a.DueAt == null || a.DueAt >= now)) || (a.Kind == ActivityKinds.Meeting && a.StartsAt != null && a.StartsAt >= now))), static l => l.ActivityId, static a => a.Id, static (l, _) => l.RecordId);
+            all = all.Where(o => open.Contains(o.StageId) && !withStep.Contains(o.Id));
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.Text))
         {
             var text = filter.Text.Trim().ToLowerInvariant();
@@ -292,6 +302,20 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
     /// <inheritdoc />
     public async Task<IReadOnlyList<Activity>> GetDueTasksAsync(DateTimeOffset now, int max, CancellationToken cancellationToken)
         => await context.Set<Activity>().Where(a => a.Kind == ActivityKinds.Task && a.DoneAt == null && a.ReminderSentAt == null && a.DueAt <= now).OrderBy(static a => a.DueAt).ThenBy(static a => a.Id).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<string, DateTimeOffset>> GetNextStepsAsync(IReadOnlyCollection<string> recordKeys, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (recordKeys.Count == 0)
+        {
+            return new Dictionary<string, DateTimeOffset>();
+        }
+
+        var rows = await context.Set<ActivityLink>().AsNoTracking().Where(l => recordKeys.Contains(l.RecordKey))
+            .Join(context.Set<Activity>().AsNoTracking().Where(a => a.DoneAt == null && ((a.Kind == ActivityKinds.Task && (a.DueAt == null || a.DueAt >= now)) || (a.Kind == ActivityKinds.Meeting && a.StartsAt != null && a.StartsAt >= now))), static l => l.ActivityId, static a => a.Id, static (l, a) => new { l.RecordKey, At = a.Kind == ActivityKinds.Task ? a.DueAt : a.StartsAt })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return rows.GroupBy(static r => r.RecordKey).ToDictionary(static g => g.Key, static g => g.Min(static r => r.At) ?? DateTimeOffset.MaxValue);
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, CancellationToken cancellationToken)

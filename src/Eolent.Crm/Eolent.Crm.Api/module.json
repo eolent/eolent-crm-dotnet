@@ -1033,7 +1033,7 @@
       "operationId": "crmOpportunitiesList",
       "method": "GET",
       "path": "/api/v1/crm/opportunities",
-      "description": "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person]; q searches the name.",
+      "description": "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged.",
       "permission": "Crm.Opportunities.Read",
       "tenancy": "tenantScoped",
       "entity": "Opportunity"

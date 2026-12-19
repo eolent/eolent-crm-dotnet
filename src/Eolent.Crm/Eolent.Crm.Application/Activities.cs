@@ -113,6 +113,11 @@ public interface IActivityStore
     /// <summary>Open tasks that are due and have had no reminder, oldest first.</summary>
     Task<IReadOnlyList<Activity>> GetDueTasksAsync(DateTimeOffset now, int max, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The next step of each record (PRD A4): the earliest open task not yet due, or the earliest meeting that has not started, linked to the record. Records without one are not in the result.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, DateTimeOffset>> GetNextStepsAsync(IReadOnlyCollection<string> recordKeys, DateTimeOffset now, CancellationToken cancellationToken);
+
     /// <summary>Timeline items of one record before a position, newest first, at most <paramref name="limit"/>.</summary>
     Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, CancellationToken cancellationToken);
 

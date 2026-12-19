@@ -1,5 +1,6 @@
 using System;
 using System.Net;
+using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -111,5 +112,31 @@ public sealed class ContractsTests
         var signal = await Once("/api/v1/crm/signals", new { kind = "signed-up", externalId = "i1", leadId = first.Id });
         Assert.Equal(signal.Id, (await Once("/api/v1/crm/signals", new { kind = "signed-up", externalId = "i1", leadId = first.Id })).Id);
         Assert.Single((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/leads"))).GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
+    [Trait("requirement", "A4")]
+    public async Task An_open_opportunity_without_a_next_step_to_come_is_flagged_and_the_list_can_be_filtered_to_those()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var company = await host.CreateCompanyAsync("Acme");
+        async Task<Guid> OpportunityAsync(string name) => (await PostAsync(ann, "/api/v1/crm/opportunities", new { name, companyId = company })).Body.GetProperty("id").GetGuid();
+        var bare = await OpportunityAsync("Bare");
+        var planned = await OpportunityAsync("Planned");
+        var overdue = await OpportunityAsync("Overdue");
+        var done = await OpportunityAsync("Done");
+        async Task TaskAsync(Guid opportunity, DateTimeOffset due)
+            => Assert.Equal(HttpStatusCode.Created, (await PostAsync(ann, "/api/v1/crm/activities", new { kind = "task", subject = "Call", ownerId = CrmHost.Ann, dueAt = due, links = new[] { new { kind = "opportunity", recordId = opportunity } } })).Response.StatusCode);
+        await TaskAsync(planned, DateTimeOffset.UtcNow.AddDays(2));
+        await TaskAsync(overdue, DateTimeOffset.UtcNow.AddDays(-2));
+        await TaskAsync(done, DateTimeOffset.UtcNow.AddDays(1));
+        var flagged = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/opportunities?filter[flagged]=true"))).GetProperty("items");
+        Assert.Equal(new[] { bare, overdue }.OrderBy(static g => g), flagged.EnumerateArray().Select(static o => o.GetProperty("id").GetGuid()).OrderBy(static g => g));
+        var all = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/opportunities"))).GetProperty("items").EnumerateArray().ToDictionary(static o => o.GetProperty("id").GetGuid());
+        Assert.False(all[planned].GetProperty("flagged").GetBoolean());
+        Assert.NotEqual(JsonValueKind.Null, all[planned].GetProperty("nextStepAt").ValueKind);
+        Assert.True(all[bare].GetProperty("flagged").GetBoolean());
+        Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync("/api/v1/crm/opportunities?filter[flagged]=maybe")).StatusCode);
     }
 }

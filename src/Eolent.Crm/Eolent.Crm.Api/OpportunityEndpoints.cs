@@ -56,7 +56,9 @@ public sealed record OpportunityResponse(
     IReadOnlyList<DocumentResponse>? Documents,
     string Version,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset? NextStepAt = null,
+    bool? Flagged = null);
 
 /// <summary>The envelope of a list of opportunities.</summary>
 public sealed record OpportunityListResponse(IReadOnlyList<OpportunityResponse> Items, string? NextCursor, int? TotalCount = null);
@@ -84,7 +86,7 @@ internal static class OpportunityEndpoints
 
     private static readonly ListQuerySpec Spec = new()
     {
-        Filterable = [new ListFilterSpec("pipeline"), new ListFilterSpec("stage"), new ListFilterSpec("state"), new ListFilterSpec("owner"), new ListFilterSpec("company"), new ListFilterSpec("person")],
+        Filterable = [new ListFilterSpec("pipeline"), new ListFilterSpec("stage"), new ListFilterSpec("state"), new ListFilterSpec("owner"), new ListFilterSpec("company"), new ListFilterSpec("person"), new ListFilterSpec("flagged")],
         Sortable = ["createdAt"],
         DefaultSort = new ListSort("createdAt", Descending: true),
         Searchable = true,
@@ -129,9 +131,9 @@ internal static class OpportunityEndpoints
             .EmitsETag()
             .Produces<StageResponse>(StatusCodes.Status200OK);
 
-        endpoints.MapGet("/api/v1/crm/opportunities", (Func<HttpContext, OpportunityService, ListCursorCodec, Task<IResult>>)ListAsync)
+        endpoints.MapGet("/api/v1/crm/opportunities", (Func<HttpContext, OpportunityService, ListCursorCodec, IActivityStore, TimeProvider, Task<IResult>>)ListAsync)
             .RequirePermission("Crm.Opportunities.Read")
-            .EolentOperation(Module, "crmOpportunitiesList", Tenancy.TenantScoped, "Opportunity", "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person]; q searches the name.")
+            .EolentOperation(Module, "crmOpportunitiesList", Tenancy.TenantScoped, "Opportunity", "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged.")
             .EolentList(Spec)
             .Produces<OpportunityListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/opportunities", (Func<HttpContext, OpportunityService, Task<IResult>>)CreateAsync)
@@ -206,6 +208,14 @@ internal static class OpportunityEndpoints
     private static OpportunityResponse Show(Opportunity o, IReadOnlyList<OpportunityContact>? contacts = null, IReadOnlyList<OpportunityDocument>? documents = null)
         => new(o.Id, o.Name, o.CompanyId, o.PersonId, o.PipelineId, o.StageId, o.Value, o.Currency, o.ExpectedClose, o.Probability, o.OwnerId, o.Source, o.LostReason, o.ClosedAt,
             contacts?.Select(static c => new ContactResponse(c.PersonId, c.Role)).ToList(), documents?.Select(static d => new DocumentResponse(d.Module, d.EntityType, d.EntityId, d.Title)).ToList(), o.Version, o.CreatedAt, o.UpdatedAt);
+
+    // The next step and the flag are shown in the list (PRD A4): open and without a step that is still to come.
+    private static OpportunityResponse WithStep(OpportunityResponse shown, Opportunity o, IReadOnlyDictionary<string, DateTimeOffset> steps)
+    {
+        var next = steps.TryGetValue(RecordKinds.Key(RecordKinds.Opportunity, o.Id, null, null, null), out var at) && at != DateTimeOffset.MaxValue ? at : (DateTimeOffset?)null;
+        var hasStep = steps.ContainsKey(RecordKinds.Key(RecordKinds.Opportunity, o.Id, null, null, null));
+        return shown with { NextStepAt = next, Flagged = !hasStep && o.ClosedAt is null };
+    }
 
     private static OpportunityResponse Show(OpportunityView v) => Show(v.Opportunity, v.Contacts, v.Documents);
 
@@ -329,7 +339,7 @@ internal static class OpportunityEndpoints
         return Results.Json(new StageHistoryResponse([.. items.Select(static c => new StageChangeResponse(c.FromStageId, c.ToStageId, c.LostReason, c.Value, c.Currency, c.ChangedAt, c.ChangedBy))]));
     }
 
-    private static async Task<IResult> ListAsync(HttpContext context, OpportunityService service, ListCursorCodec codec)
+    private static async Task<IResult> ListAsync(HttpContext context, OpportunityService service, ListCursorCodec codec, IActivityStore activities, TimeProvider time)
     {
         var request = ListQueryParser.Parse(context.Request, Spec);
         if (request.Sort.Count > 1 || request.Sort[0].Property != "createdAt" || !request.Sort[0].Descending)
@@ -345,7 +355,9 @@ internal static class OpportunityEndpoints
             throw new EolentValidationException([ValidationItem.InvalidParameter("filter[state]")]);
         }
 
-        var filter = new OpportunityFilter(Id("pipeline"), Id("stage"), state, Id("owner"), Id("company"), Id("person"), request.Search);
+        var flagged = One("flagged") is { } f ? (bool.TryParse(f, out var yes) ? yes : throw new EolentValidationException([ValidationItem.InvalidParameter("filter[flagged]")])) : false;
+        var now = time.GetUtcNow();
+        var filter = new OpportunityFilter(Id("pipeline"), Id("stage"), state, Id("owner"), Id("company"), Id("person"), request.Search, flagged, now);
         OpportunityPosition? after = null;
         if (request.Cursor is not null)
         {
@@ -362,6 +374,7 @@ internal static class OpportunityEndpoints
         int? total = request.IncludeTotal ? await service.CountAsync(filter, context.RequestAborted).ConfigureAwait(false) : null;
         var page = await service.ListAsync(filter, request.Limit, after, context.RequestAborted).ConfigureAwait(false);
         string? next = page.HasMore ? codec.Encode(Cursor, request, [MergePatch.Stamp(page.Items[^1].CreatedAt), page.Items[^1].Id.ToString()]) : null;
-        return Results.Json(new OpportunityListResponse([.. page.Items.Select(static o => Show(o))], next, total));
+        var steps = await activities.GetNextStepsAsync([.. page.Items.Select(static o => RecordKinds.Key(RecordKinds.Opportunity, o.Id, null, null, null))], now, context.RequestAborted).ConfigureAwait(false);
+        return Results.Json(new OpportunityListResponse([.. page.Items.Select(o => WithStep(Show(o), o, steps))], next, total));
     }
 }
