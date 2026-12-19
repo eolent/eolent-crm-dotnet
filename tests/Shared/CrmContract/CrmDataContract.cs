@@ -632,4 +632,35 @@ public abstract class CrmDataContract
         Assert.Equal(now.AddDays(3), steps["opportunity:" + meeting.Id]);
         Assert.Equal(2, steps.Count);
     }
+
+    [Fact]
+    [Trait("requirement", "P3")]
+    [Trait("requirement", "P4")]
+    public async Task Profiles_keep_every_stage_change_and_tags_are_unique_per_record_and_key_on_the_database()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var person = (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson("Eve", "Adams"), CancellationToken.None)).Id;
+        var profiles = sp.GetRequiredService<ProfileService>();
+        await profiles.SetStageAsync("person", person, "qualified", CancellationToken.None);
+        await profiles.SetStageAsync("person", person, "qualified", CancellationToken.None);
+        var view = await profiles.SetStageAsync("person", person, "customer", CancellationToken.None);
+        Assert.Equal("customer", view.Profile!.LifecycleStage);
+        Assert.Equal(2, (await profiles.GetChangesAsync("person", person, CancellationToken.None)).Count);
+
+        var tags = sp.GetRequiredService<TagService>();
+        await tags.AddAsync("person", person, "Café", CancellationToken.None);
+        await tags.AddAsync("person", person, "CAFE", CancellationToken.None);
+        await tags.AddAsync("person", person, "vip", CancellationToken.None);
+        Assert.Equal(2, (await tags.GetAsync("person", person, CancellationToken.None)).Count);
+        Assert.Equal(2, (await tags.ListAsync(CancellationToken.None)).Count);
+        await tags.RemoveAsync("person", person, "vip", CancellationToken.None);
+        Assert.Single(await tags.GetAsync("person", person, CancellationToken.None));
+
+        await sp.GetRequiredService<ErasureService>().ErasePartyAsync("person", person, CancellationToken.None);
+        Assert.Empty(await tags.GetAsync("person", person, CancellationToken.None));
+        Assert.Empty(await profiles.GetChangesAsync("person", person, CancellationToken.None));
+    }
 }

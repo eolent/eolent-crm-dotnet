@@ -41,6 +41,15 @@ public sealed record CrmRecordRef(string Kind, Guid Id);
 /// <param name="Subject">For an activity its subject.</param>
 public sealed record CrmTimelineEntry(string Type, Guid Id, DateTimeOffset At, string? Kind, string? Subject);
 
+/// <summary>The CRM's facts about a Parties person or company (PRD K1, P1): the empty defaults when it has none.</summary>
+/// <param name="PartyKind"><c>person</c> or <c>company</c>.</param>
+/// <param name="PartyId">The party.</param>
+/// <param name="OwnerId">The owner, or null.</param>
+/// <param name="LifecycleStage">The stage code, or null.</param>
+/// <param name="Tags">The tags in alphabetical order.</param>
+/// <param name="Score">The sum of the live score entries.</param>
+public sealed record CrmProfileInfo(string PartyKind, Guid PartyId, Guid? OwnerId, string? LifecycleStage, IReadOnlyList<string> Tags, int Score);
+
 /// <summary>
 /// What other modules may use of the CRM (PRD K1, ADR 0009): the module is an optional dependency (ADR 0023), so a module that offers leads works without it. More operations (signals, profiles,
 /// activities, the timeline) follow with the steps of the plan that build them.
@@ -55,6 +64,9 @@ public interface ICrm
 
     /// <summary>Logs a <c>call</c>, <c>meeting</c>, <c>task</c> or <c>note</c> on a record (PRD K1, A1) and returns its id; the caller owns it. The record has to exist.</summary>
     Task<Guid> LogActivityAsync(CrmRecordRef record, string kind, string subject, string? body, CancellationToken cancellationToken);
+
+    /// <summary>The CRM's profile of a person or company (PRD K1, P1): owner, lifecycle stage, tags and score; the empty defaults when it has none. The party has to exist.</summary>
+    Task<CrmProfileInfo> GetProfileAsync(string partyKind, Guid partyId, CancellationToken cancellationToken);
 
     /// <summary>The newest items of a record's timeline (PRD K1, A5), at most <paramref name="limit"/> (1 to 100), newest first, for a module to show on its own record page.</summary>
     Task<IReadOnlyList<CrmTimelineEntry>> GetTimelineAsync(CrmRecordRef record, int limit, CancellationToken cancellationToken);

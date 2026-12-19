@@ -234,7 +234,7 @@ public sealed class SignalService(
 }
 
 /// <summary>What other modules use of the CRM (PRD K1): the operations of the Contracts over the module's own services.</summary>
-public sealed class CrmFacade(LeadService leads, SignalService signals, ActivityService activities, ICallerAccessor callers, IPermissionChecker permissions) : ICrm
+public sealed class CrmFacade(LeadService leads, SignalService signals, ActivityService activities, ProfileService profiles, ICallerAccessor callers, IPermissionChecker permissions) : ICrm
 {
     /// <inheritdoc />
     public Task<Guid> CreateLeadAsync(NewLead lead, CancellationToken cancellationToken) => leads.CreateLeadAsync(lead, cancellationToken);
@@ -247,6 +247,20 @@ public sealed class CrmFacade(LeadService leads, SignalService signals, Activity
     {
         CheckRecord(record);
         return (await activities.CreateAsync(new NewActivity(kind, subject, body, Links: [new LinkInput(record.Kind, record.Id)]), cancellationToken).ConfigureAwait(false)).Activity.Id;
+    }
+
+    /// <inheritdoc />
+    public async Task<CrmProfileInfo> GetProfileAsync(string partyKind, Guid partyId, CancellationToken cancellationToken)
+    {
+        // Like the HTTP operation, a profile is read only by a caller who may (fail closed with no caller).
+        var caller = callers.Current;
+        if (caller is null || !await permissions.HasAsync(caller, "Crm.Profiles.Read", cancellationToken).ConfigureAwait(false))
+        {
+            throw EolentException.Forbidden();
+        }
+
+        var view = await profiles.GetAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
+        return new CrmProfileInfo(view.PartyKind, view.PartyId, view.Profile?.OwnerId, view.Profile?.LifecycleStage, view.Tags, view.Score);
     }
 
     /// <inheritdoc />

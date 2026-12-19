@@ -150,6 +150,7 @@ public static class CrmEndpoints
         OpportunityEndpoints.Map(endpoints);
         ActivityEndpoints.Map(endpoints);
         SignalEndpoints.Map(endpoints);
+        ProfileEndpoints.Map(endpoints);
         RuleEndpoints.Map(endpoints);
         ConsentEndpoints.Map(endpoints);
         ErasureEndpoints.Map(endpoints);

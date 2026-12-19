@@ -745,6 +745,22 @@ public sealed class EfConsentStore(EolentDbContext context) : IConsentStore
 public sealed class EfErasureStore(EolentDbContext context) : IErasureStore
 {
     /// <inheritdoc />
+    public Task<CrmProfile?> GetProfileAsync(string partyKind, Guid partyId, CancellationToken cancellationToken)
+        => context.Set<CrmProfile>().SingleOrDefaultAsync(p => p.PartyKind == partyKind && p.PartyId == partyId, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<StageChange>> GetStageChangesAsync(Guid profileId, CancellationToken cancellationToken)
+        => await context.Set<StageChange>().Where(c => c.ProfileId == profileId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Tag>> GetTagsAsync(string recordKind, Guid recordId, CancellationToken cancellationToken)
+        => await context.Set<Tag>().Where(t => t.RecordKind == recordKind && t.RecordId == recordId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ScoreEntry>> GetScoreEntriesAsync(string targetKey, CancellationToken cancellationToken)
+        => await context.Set<ScoreEntry>().Where(e => e.TargetKey == targetKey).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Signal>> GetSignalsAsync(string recordKind, Guid recordId, CancellationToken cancellationToken)
     {
         var signals = context.Set<Signal>().AsQueryable();
@@ -811,3 +827,39 @@ public sealed class EfErasureStore(EolentDbContext context) : IErasureStore
     public void Remove(object entity) => context.Remove(entity);
 }
 
+
+
+/// <summary>Profiles and tags on EF Core.</summary>
+public sealed class EfProfileStore(EolentDbContext context) : IProfileStore
+{
+    /// <inheritdoc />
+    public Task<CrmProfile?> FindAsync(string partyKind, Guid partyId, CancellationToken cancellationToken)
+        => context.Set<CrmProfile>().SingleOrDefaultAsync(p => p.PartyKind == partyKind && p.PartyId == partyId, cancellationToken);
+
+    /// <inheritdoc />
+    public void Add(CrmProfile profile) => context.Set<CrmProfile>().Add(profile);
+
+    /// <inheritdoc />
+    public void Add(StageChange change) => context.Set<StageChange>().Add(change);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<StageChange>> GetChangesAsync(Guid profileId, CancellationToken cancellationToken)
+        => await context.Set<StageChange>().AsNoTracking().Where(c => c.ProfileId == profileId).OrderBy(static c => c.ChangedAt).ThenBy(static c => c.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Tag>> GetTagsAsync(string recordKind, Guid recordId, CancellationToken cancellationToken)
+        => await context.Set<Tag>().Where(t => t.RecordKind == recordKind && t.RecordId == recordId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public void Add(Tag tag) => context.Set<Tag>().Add(tag);
+
+    /// <inheritdoc />
+    public void Remove(Tag tag) => context.Set<Tag>().Remove(tag);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<TagCount>> ListTagsAsync(CancellationToken cancellationToken)
+    {
+        var rows = await context.Set<Tag>().AsNoTracking().Select(static t => new { t.LabelKey, t.Label }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. rows.GroupBy(static r => r.LabelKey).Select(static g => new TagCount(g.Min(static r => r.Label)!, g.Count())).OrderByDescending(static t => t.Count).ThenBy(static t => t.Label, StringComparer.OrdinalIgnoreCase)];
+    }
+}

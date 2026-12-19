@@ -194,6 +194,38 @@ public sealed class CrmModel : IModuleModel
             e.Property(static x => x.Id).ValueGeneratedNever();
             e.HasIndex(static x => new { x.TenantId, x.RuleId }).IsUnique();
         });
+        modelBuilder.Entity<CrmProfile>(e =>
+        {
+            e.ToTable("crm_profiles");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.PartyKind).HasMaxLength(10).IsRequired();
+            e.Property(static x => x.LifecycleStage).HasMaxLength(50);
+            e.HasIndex(static x => new { x.TenantId, x.PartyKind, x.PartyId }).IsUnique();
+            e.HasIndex(static x => new { x.TenantId, x.LifecycleStage });
+            e.HasIndex(static x => new { x.TenantId, x.OwnerId });
+        });
+        modelBuilder.Entity<StageChange>(e =>
+        {
+            e.ToTable("crm_stage_changes");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.FromStage).HasMaxLength(50);
+            e.Property(static x => x.ToStage).HasMaxLength(50).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.ProfileId, x.ChangedAt });
+            e.HasIndex(static x => new { x.TenantId, x.ToStage, x.ChangedAt });
+        });
+        modelBuilder.Entity<Tag>(e =>
+        {
+            e.ToTable("crm_tags");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.RecordKind).HasMaxLength(12).IsRequired();
+            e.Property(static x => x.Label).HasMaxLength(50).IsRequired();
+            e.Property(static x => x.LabelKey).HasMaxLength(200).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.RecordKind, x.RecordId, x.LabelKey }).IsUnique();
+            e.HasIndex(static x => new { x.TenantId, x.LabelKey });
+        });
         modelBuilder.Entity<Signal>(e =>
         {
             e.ToTable("crm_signals");

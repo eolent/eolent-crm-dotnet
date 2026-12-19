@@ -87,6 +87,9 @@ public static class CrmErrors
 
     /// <summary>The owner is not an active user (PRD L6): 422.</summary>
     public const string OwnerInvalid = "Crm.Owner.Invalid";
+
+    /// <summary>A record has the most tags it may have (PRD P4).</summary>
+    public const string TagLimit = "Crm.Tags.Limit";
 }
 
 /// <summary>Small helpers for text that comes from a client.</summary>

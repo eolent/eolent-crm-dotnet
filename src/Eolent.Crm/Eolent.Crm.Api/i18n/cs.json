@@ -56,5 +56,7 @@
   "Crm.Rules.NameTaken.Title": "Název je obsazený",
   "Crm.Rules.NameTaken.Detail": "Jiné pravidlo už má tento název.",
   "Crm.Capture.Processing.Title": "Stále se zpracovává",
-  "Crm.Capture.Processing.Detail": "První doručení tohoto odeslání se ještě zpracovává, zkuste to později."
+  "Crm.Capture.Processing.Detail": "První doručení tohoto odeslání se ještě zpracovává, zkuste to později.",
+  "Crm.Tags.Limit.Title": "Záznam má nejvíce štítků",
+  "Crm.Tags.Limit.Detail": "Záznam může mít nejvýše 50 štítků."
 }
