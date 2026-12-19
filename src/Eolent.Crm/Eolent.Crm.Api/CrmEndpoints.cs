@@ -329,4 +329,36 @@ public static class CrmInboundMailEndpoints
             o.BasicUser = basicUser;
         });
     }
+
+    /// <summary>
+    /// Maps <c>POST /hooks/crm/capture/{registration}</c> (PRD L3): a website, form tool or the customer's own product creates a lead. The helper signs, caps and de-duplicates the call (ADR 0021): the tenant comes from the
+    /// registration segment, the call is verified with the secret setting <c>Crm.Capture.Secret</c> (HTTP Basic with <paramref name="basicUser"/> when the sender cannot sign, over TLS) and a repeat of the same
+    /// <c>webhook-id</c> has no second effect. The body has the fields of a lead, a <c>source</c> and optionally <c>consent</c> with a <c>purpose</c>. A capture with the address of an open lead adds a note to it (the note needs an owner: a lead without one, for example before an assign rule gave it one, gets none).
+    /// </summary>
+    public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapEolentCrmLeadCapture(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string? basicUser = null)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        return Eolent.Kernel.AspNetCore.EolentIncomingWebhooks.MapEolentIncomingWebhook(endpoints, "/hooks/crm/capture/{registration}", "crm-capture", o =>
+        {
+            o.TenantRouteParameter = "registration";
+            o.SecretSetting = Eolent.Crm.Application.CrmCaptureSettings.Secret;
+            o.ProcessingErrorCode = "Crm.Capture.Processing";
+            o.BasicUser = basicUser;
+        }, async (hook, services, token) =>
+        {
+            System.Text.Json.JsonElement body;
+            try
+            {
+                using var json = hook.ReadJson();
+                body = json.RootElement.Clone();
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                throw new Eolent.Kernel.Errors.EolentValidationException([Eolent.Kernel.Errors.ValidationItem.Invalid("/")]);
+            }
+
+            var result = await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Eolent.Crm.Application.CaptureService>(services).CaptureAsync(body, token).ConfigureAwait(false);
+            return Microsoft.AspNetCore.Http.Results.Json(new { id = result.LeadId, created = result.Created });
+        });
+    }
 }
