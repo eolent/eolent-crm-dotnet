@@ -112,7 +112,7 @@ internal static class ConsentEndpoints
 
     private static ConsentResponse Show(ConsentRecord r) => new(r.Id, r.AddressKey, r.Purpose, r.Basis, r.GivenAt, r.Source, r.WithdrawnAt);
 
-    private static SuppressionResponse Show(Suppression s) => new(s.Id, s.AddressKey, s.Reason, s.AddedAt, s.AddedBy);
+    private static SuppressionResponse Show(Suppression s) => new(s.Id, SuppressionHasher.IsHash(s.AddressKey) ? "[erased]" : s.AddressKey, s.Reason, s.AddedAt, s.AddedBy);
 
     private static async Task<T> BodyAsync<T>(HttpContext context)
         where T : class

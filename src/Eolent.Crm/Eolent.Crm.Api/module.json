@@ -285,6 +285,13 @@
       "scope": "tenant"
     },
     {
+      "name": "Crm.Suppression.HashKey",
+      "displayName": "Key of the erased suppression entries",
+      "description": "The key of the hash that keeps an erased lead's address suppressed without storing it. Set it before the first erasure and keep it: a change makes earlier entries stop matching. When empty, a key derived from the tenant is used.",
+      "valueType": "secret",
+      "scope": "tenant"
+    },
+    {
       "name": "Crm.Signals.CreateLeadForUnknown",
       "displayName": "Create a lead for an unknown signal address",
       "description": "A signal about an e-mail address that matches no lead or person creates a lead (source product) when on, and is refused when off.",

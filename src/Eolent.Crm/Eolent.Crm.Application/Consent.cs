@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,6 +12,8 @@ using Eolent.Kernel.Authorization;
 using Eolent.Kernel.Errors;
 using Eolent.Kernel.Identifiers;
 using Eolent.Kernel.Persistence;
+using Eolent.Kernel.Settings;
+using Eolent.Kernel.Tenants;
 
 namespace Eolent.Crm.Application;
 
@@ -61,7 +65,7 @@ public sealed record NewConsent(string? Address, string? Purpose, string? Basis 
 public sealed record BulkVerdict(bool Allowed, string? Reason);
 
 /// <summary>Consent, the suppression list and the unsubscribe link (PRD C1 to C4). Whether and for which messages the law requires this is confirmed with an attorney (C5).</summary>
-public sealed partial class ConsentService(IConsentStore store, ICallerAccessor callers, IUnitOfWork unit, IAuditTrail audit, IIdGenerator ids, TimeProvider time)
+public sealed partial class ConsentService(IConsentStore store, ICallerAccessor callers, IUnitOfWork unit, IAuditTrail audit, IIdGenerator ids, TimeProvider time, SuppressionHasher hasher)
 {
     private const string Module = "crm";
 
@@ -130,13 +134,13 @@ public sealed partial class ConsentService(IConsentStore store, ICallerAccessor 
 
     /// <summary>Whether the address is suppressed.</summary>
     public async Task<bool> IsSuppressedAsync(string address, CancellationToken cancellationToken)
-        => CrmText.EmailKey(address) is { } key && await store.FindSuppressionAsync(key, cancellationToken).ConfigureAwait(false) is not null;
+        => CrmText.EmailKey(address) is { } key && await FindAnySuppressionAsync(key, cancellationToken).ConfigureAwait(false) is not null;
 
     /// <summary>Whether a message that is not one-to-one may be sent (PRD C3): the address is not suppressed and a record for the purpose exists that has not been withdrawn.</summary>
     public async Task<BulkVerdict> CanSendBulkAsync(string address, string purpose, CancellationToken cancellationToken)
     {
         var key = CrmText.EmailKey(address) ?? throw new EolentValidationException([ValidationItem.Invalid("address")]);
-        if (await store.FindSuppressionAsync(key, cancellationToken).ConfigureAwait(false) is not null)
+        if (await FindAnySuppressionAsync(key, cancellationToken).ConfigureAwait(false) is not null)
         {
             return new BulkVerdict(false, "suppressed");
         }
@@ -153,7 +157,7 @@ public sealed partial class ConsentService(IConsentStore store, ICallerAccessor 
 
     private async Task<(Suppression Suppression, bool Created)> SuppressCoreAsync(string key, string reason, Guid? by, CancellationToken cancellationToken, bool withdrawAll = false)
     {
-        var existing = await store.FindSuppressionAsync(key, cancellationToken).ConfigureAwait(false);
+        var existing = await FindAnySuppressionAsync(key, cancellationToken).ConfigureAwait(false);
         var withdrawn = withdrawAll ? await WithdrawCoreAsync(key, null, cancellationToken).ConfigureAwait(false) : 0;
         if (existing is not null)
         {
@@ -180,6 +184,11 @@ public sealed partial class ConsentService(IConsentStore store, ICallerAccessor 
 
         return (suppression, true);
     }
+
+    /// <summary>The suppression of an address: the entry of the address itself or, after the lead it belonged to was erased (PRD D1), the entry that keeps only a keyed hash of it.</summary>
+    private async Task<Suppression?> FindAnySuppressionAsync(string key, CancellationToken cancellationToken)
+        => await store.FindSuppressionAsync(key, cancellationToken).ConfigureAwait(false)
+            ?? await store.FindSuppressionAsync(await hasher.HashAsync(key, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
 
     private async Task<int> WithdrawCoreAsync(string key, string? purpose, CancellationToken cancellationToken)
     {
@@ -208,4 +217,32 @@ public sealed partial class ConsentService(IConsentStore store, ICallerAccessor 
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,49}$")]
     private static partial Regex PurposePattern();
+}
+
+/// <summary>The names of the settings of consent and erasure.</summary>
+public static class CrmErasureSettings
+{
+    /// <summary>The key of the hash that keeps an erased address suppressed (PRD D1).</summary>
+    public const string SuppressionHashKey = "Crm.Suppression.HashKey";
+}
+
+/// <summary>A keyed hash of a normalised address (PRD D1, D4). When a lead is erased its suppression keeps only this: the address is still refused, and nothing readable or linked to the lead remains. The key is the tenant's secret setting, never stored with the hash.</summary>
+public sealed class SuppressionHasher(ISettings settings, ITenantContext tenants)
+{
+    private const string Prefix = "h:";
+
+    /// <summary>Whether a suppression entry holds a hash and not an address.</summary>
+    public static bool IsHash(string addressKey) => addressKey.StartsWith(Prefix, StringComparison.Ordinal);
+
+    /// <summary>The hash of a normalised address.</summary>
+    public async Task<string> HashAsync(string addressKey, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(addressKey);
+        var tenant = tenants.CurrentTenantId;
+        var configured = await settings.GetAsync<string>(CrmErasureSettings.SuppressionHashKey, new SettingContext(tenant), cancellationToken).ConfigureAwait(false);
+        var key = string.IsNullOrEmpty(configured)
+            ? SHA256.HashData(Encoding.UTF8.GetBytes("eolent-crm-suppression:" + (tenant ?? Guid.Empty).ToString("N", System.Globalization.CultureInfo.InvariantCulture)))
+            : Encoding.UTF8.GetBytes(configured);
+        return Prefix + Convert.ToHexString(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(addressKey))).ToLowerInvariant();
+    }
 }

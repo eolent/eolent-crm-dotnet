@@ -62,6 +62,7 @@ public sealed class ErasureService(
     IUnitOfWork unit,
     IAuditTrail audit,
     IOutbox outbox,
+    SuppressionHasher hasher,
     TimeProvider time)
 {
     private const string Module = "crm";
@@ -103,9 +104,19 @@ public sealed class ErasureService(
                 store.Remove(record);
             }
 
+            // An address that must not get mail stays blocked (PRD D1): the entry keeps a keyed hash and nothing readable.
             if (await store.GetSuppressionAsync(key, cancellationToken).ConfigureAwait(false) is { } suppression)
             {
-                store.Remove(suppression);
+                var hashed = await hasher.HashAsync(key, cancellationToken).ConfigureAwait(false);
+                if (await store.GetSuppressionAsync(hashed, cancellationToken).ConfigureAwait(false) is null)
+                {
+                    suppression.AddressKey = hashed;
+                    suppression.AddedBy = null;
+                }
+                else
+                {
+                    store.Remove(suppression);
+                }
             }
         }
 
