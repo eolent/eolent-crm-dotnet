@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
@@ -46,6 +47,11 @@ public sealed class ErasureTests
         Assert.Equal(JsonValueKind.Null, signal.GetProperty("data").ValueKind);
         Assert.Empty((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/consent?address=eve@example.test"))).GetProperty("items").EnumerateArray());
         Assert.Empty((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/suppressions?filter[address]=eve@example.test"))).GetProperty("items").EnumerateArray());
+        var kept = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/suppressions"))).GetProperty("items").EnumerateArray().ToList();
+        Assert.Single(kept);
+        Assert.Equal("[erased]", kept[0].GetProperty("address").GetString());
+        Assert.DoesNotContain("eve", kept[0].ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal((false, "suppressed"), await host.CanSendBulkAsync("Eve@Example.test", "newsletter"));
 
         // Bob is still on the message, so its text stays; Eve's address row is gone.
         var afterEve = await host.ReadMessageAsync(shared);

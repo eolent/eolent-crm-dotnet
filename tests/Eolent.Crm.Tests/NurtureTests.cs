@@ -65,7 +65,7 @@ public sealed class NurtureTests
         Assert.Equal([("pending", (string?)null)], await host.NurtureStepsAsync());
         Assert.Equal(1, await host.RunNurtureAsync());
         Assert.Equal(0, await host.RunNurtureAsync());
-        var mail = Assert.Single(host.Mail.Sent, static m => m.Key.StartsWith("crm:email:", StringComparison.Ordinal));
+        var mail = Assert.Single(host.Mail.Sent, static m => m.Key.StartsWith("crm:nurture:", StringComparison.Ordinal));
         Assert.Equal("Welcome Eve Adams", mail.Subject);
         Assert.Contains("Hello Eve Adams", mail.Text, StringComparison.Ordinal);
         Assert.Contains("https://crm.example.test/hooks/crm/unsubscribe/", mail.Text, StringComparison.Ordinal);

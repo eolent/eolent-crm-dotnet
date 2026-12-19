@@ -234,7 +234,7 @@ public sealed class SignalService(
 }
 
 /// <summary>What other modules use of the CRM (PRD K1): the operations of the Contracts over the module's own services.</summary>
-public sealed class CrmFacade(LeadService leads, SignalService signals, ActivityService activities) : ICrm
+public sealed class CrmFacade(LeadService leads, SignalService signals, ActivityService activities, ICallerAccessor callers, IPermissionChecker permissions) : ICrm
 {
     /// <inheritdoc />
     public Task<Guid> CreateLeadAsync(NewLead lead, CancellationToken cancellationToken) => leads.CreateLeadAsync(lead, cancellationToken);
@@ -245,20 +245,33 @@ public sealed class CrmFacade(LeadService leads, SignalService signals, Activity
     /// <inheritdoc />
     public async Task<Guid> LogActivityAsync(CrmRecordRef record, string kind, string subject, string? body, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(record);
+        CheckRecord(record);
         return (await activities.CreateAsync(new NewActivity(kind, subject, body, Links: [new LinkInput(record.Kind, record.Id)]), cancellationToken).ConfigureAwait(false)).Activity.Id;
     }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<CrmTimelineEntry>> GetTimelineAsync(CrmRecordRef record, int limit, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(record);
-        if (record.Kind is not (RecordKinds.Lead or RecordKinds.Person or RecordKinds.Company or RecordKinds.Opportunity) || limit is < 1 or > 100)
+        CheckRecord(record);
+        if (limit is < 1 or > 100)
         {
-            throw new Eolent.Kernel.Errors.EolentValidationException([Eolent.Kernel.Errors.ValidationItem.Invalid(limit is < 1 or > 100 ? "limit" : "record")]);
+            throw new Eolent.Kernel.Errors.EolentValidationException([Eolent.Kernel.Errors.ValidationItem.Invalid("limit")]);
         }
 
-        var page = await activities.TimelineAsync(RecordKinds.Key(record.Kind, record.Id, null, null, null), limit, null, cancellationToken).ConfigureAwait(false);
-        return [.. page.Items.Select(static i => new CrmTimelineEntry(i.Type, i.Id, i.At, i.Kind, i.Subject))];
+        // The rules of the HTTP timeline hold here too: signals need Crm.Signals.Read and the subject of logged mail Crm.Email.Read.
+        var caller = callers.Current;
+        var maySignals = caller is not null && await permissions.HasAsync(caller, "Crm.Signals.Read", cancellationToken).ConfigureAwait(false);
+        var mayMail = caller is not null && await permissions.HasAsync(caller, "Crm.Email.Read", cancellationToken).ConfigureAwait(false);
+        var page = await activities.TimelineAsync(RecordKinds.Key(record.Kind, record.Id, null, null, null), limit, null, cancellationToken, maySignals).ConfigureAwait(false);
+        return [.. page.Items.Select(i => new CrmTimelineEntry(i.Type, i.Id, i.At, i.Kind, i.Kind == ActivityKinds.Email && !mayMail ? null : i.Subject))];
+    }
+
+    private static void CheckRecord(CrmRecordRef record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (record.Kind is not (RecordKinds.Lead or RecordKinds.Person or RecordKinds.Company or RecordKinds.Opportunity) || record.Id == Guid.Empty)
+        {
+            throw new Eolent.Kernel.Errors.EolentValidationException([Eolent.Kernel.Errors.ValidationItem.Invalid("record")]);
+        }
     }
 }

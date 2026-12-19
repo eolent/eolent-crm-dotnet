@@ -62,6 +62,7 @@ public sealed class ErasureService(
     IUnitOfWork unit,
     IAuditTrail audit,
     IOutbox outbox,
+    SuppressionHasher hasher,
     TimeProvider time)
 {
     private const string Module = "crm";
@@ -103,9 +104,19 @@ public sealed class ErasureService(
                 store.Remove(record);
             }
 
+            // An address that must not get mail stays blocked (PRD D1): the entry keeps a keyed hash and nothing readable.
             if (await store.GetSuppressionAsync(key, cancellationToken).ConfigureAwait(false) is { } suppression)
             {
-                store.Remove(suppression);
+                var hashed = await hasher.HashAsync(key, cancellationToken).ConfigureAwait(false);
+                if (await store.GetSuppressionAsync(hashed, cancellationToken).ConfigureAwait(false) is null)
+                {
+                    suppression.AddressKey = hashed;
+                    suppression.AddedBy = null;
+                }
+                else
+                {
+                    store.Remove(suppression);
+                }
             }
         }
 
@@ -143,16 +154,21 @@ public sealed class ErasureService(
             activity.Body = null;
         }
 
-        // The logged mail of those activities is treated as the mail of an erased person: nothing of it stays once no participant is left; the opportunity is not an address, so the whole message goes dark.
+        // Logged mail follows the rule of D1: a message loses its text only when nobody is left on it.
         var messageIds = only.Where(static a => a.EmailMessageId is not null).Select(static a => a.EmailMessageId!.Value).ToList();
         if (messageIds.Count > 0)
         {
+            var emptied = new List<Guid>();
             foreach (var message in await store.GetMessagesAsync(messageIds, cancellationToken).ConfigureAwait(false))
             {
-                ClearMessage(message);
+                if (await store.CountParticipantsAsync(message.Id, cancellationToken).ConfigureAwait(false) == 0)
+                {
+                    ClearMessage(message);
+                    emptied.Add(message.Id);
+                }
             }
 
-            foreach (var activity in only.Where(static a => a.EmailMessageId is not null))
+            foreach (var activity in only.Where(a => a.EmailMessageId is { } m && emptied.Contains(m)))
             {
                 activity.Subject = Placeholder;
             }
