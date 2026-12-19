@@ -29,7 +29,8 @@ public sealed record ConvertPersonInput(Guid? Id = null, string? FirstName = nul
 /// <param name="Kind"><c>legalEntity</c> (the default) or <c>naturalPerson</c>.</param>
 /// <param name="RegistrationNumber">The registration number.</param>
 /// <param name="TaxNumber">The tax number.</param>
-public sealed record ConvertCompanyInput(Guid? Id = null, string? Name = null, string? Kind = null, string? RegistrationNumber = null, string? TaxNumber = null);
+/// <param name="Country">The country (ISO 3166-1 alpha-2); the lead's country when empty. Parties needs one when a registration or tax number is given.</param>
+public sealed record ConvertCompanyInput(Guid? Id = null, string? Name = null, string? Kind = null, string? RegistrationNumber = null, string? TaxNumber = null, string? Country = null);
 
 /// <summary>The opportunity a conversion may make (PRD L5); the pipeline and stage default as in O2.</summary>
 /// <param name="Name">The name; the lead's company name, else its name, when empty.</param>
@@ -46,7 +47,8 @@ public sealed record ConvertOpportunityInput(string? Name = null, Guid? Pipeline
 /// <param name="Opportunity">An opportunity to make, or null for none.</param>
 /// <param name="RelationshipCode">The relationship name of the membership of the person in the company; <c>contact</c> when empty.</param>
 /// <param name="Position">The position text of that membership.</param>
-public sealed record ConvertLead(ConvertPersonInput? Person = null, ConvertCompanyInput? Company = null, ConvertOpportunityInput? Opportunity = null, string? RelationshipCode = null, string? Position = null);
+/// <param name="Membership">Whether to link the person to the company (the default); false for an existing person and company that are linked already, or that need no link.</param>
+public sealed record ConvertLead(ConvertPersonInput? Person = null, ConvertCompanyInput? Company = null, ConvertOpportunityInput? Opportunity = null, string? RelationshipCode = null, string? Position = null, bool Membership = true);
 
 /// <summary>The data of <c>crm.lead.converted</c>: ids only (PRD AU2).</summary>
 /// <param name="LeadId">The lead.</param>
@@ -99,7 +101,7 @@ public sealed class LeadConversionService(
 
         var personInput = request.Person ?? new ConvertPersonInput();
         await CheckExistingAsync(personInput.Id, request.Company?.Id, cancellationToken).ConfigureAwait(false);
-        var bothExisting = personInput.Id is not null && request.Company?.Id is not null;
+        await CheckInputsAsync(lead, personInput, request, cancellationToken).ConfigureAwait(false);
 
         // Step 1: the person.
         var personId = lead.ConvertedPersonId ?? personInput.Id ?? DerivedId(lead.Id, "person");
@@ -108,7 +110,7 @@ public sealed class LeadConversionService(
             if (personInput.Id is null)
             {
                 var (first, last) = SplitName(lead.Name);
-                await writer.CreatePersonAsync(personId, new NewPerson(CrmText.Clean(personInput.FirstName) ?? first, CrmText.Clean(personInput.LastName) ?? last, CrmText.Clean(personInput.Title), lead.Email, lead.Phone, lead.Language, null, personInput.ConfirmDistinct), cancellationToken).ConfigureAwait(false);
+                await writer.CreatePersonAsync(personId, new NewPerson(CrmText.Clean(personInput.FirstName) ?? first, CrmText.Clean(personInput.LastName) ?? last, CrmText.Clean(personInput.Title), lead.Email, lead.Phone, PartyLanguage(lead), null, personInput.ConfirmDistinct), cancellationToken).ConfigureAwait(false);
             }
 
             lead.ConvertedPersonId = personId;
@@ -123,8 +125,7 @@ public sealed class LeadConversionService(
             companyId = companyInput.Id ?? DerivedId(lead.Id, "company");
             if (companyInput.Id is null)
             {
-                var name = CrmText.Clean(companyInput.Name) ?? lead.Company ?? throw new EolentValidationException([ValidationItem.Required("company.name")]);
-                await writer.CreateCompanyAsync(companyId.Value, new NewCompany(name, CrmText.Clean(companyInput.Kind) ?? "legalEntity", CrmText.Clean(companyInput.RegistrationNumber), CrmText.Clean(companyInput.TaxNumber), lead.Country, null, null, lead.Language, null), cancellationToken).ConfigureAwait(false);
+                await writer.CreateCompanyAsync(companyId.Value, new NewCompany(CompanyName(lead, companyInput), CrmText.Clean(companyInput.Kind) ?? "legalEntity", CrmText.Clean(companyInput.RegistrationNumber), CrmText.Clean(companyInput.TaxNumber), CrmText.Clean(companyInput.Country) ?? lead.Country, null, null, PartyLanguage(lead), null), cancellationToken).ConfigureAwait(false);
             }
 
             lead.ConvertedCompanyId = companyId;
@@ -132,7 +133,7 @@ public sealed class LeadConversionService(
         }
 
         // Step 3: the membership, unless both records were there already.
-        if (companyId is { } company && lead.ConvertedMembershipId is null && !bothExisting)
+        if (companyId is { } company && lead.ConvertedMembershipId is null && request.Membership)
         {
             var membershipId = DerivedId(lead.Id, "membership");
             await writer.CreateMembershipAsync(membershipId, new NewMembership(company, personId, CrmText.Clean(request.RelationshipCode) ?? "contact", DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime), CrmText.Clean(request.Position)), cancellationToken).ConfigureAwait(false);
@@ -144,8 +145,7 @@ public sealed class LeadConversionService(
         if (request.Opportunity is { } opportunityInput && lead.ConvertedOpportunityId is null)
         {
             var opportunityId = DerivedId(lead.Id, "opportunity");
-            var name = CrmText.Clean(opportunityInput.Name) ?? lead.Company ?? lead.Name;
-            await opportunities.CreateWithIdAsync(opportunityId, new NewOpportunity(name, companyId, personId, opportunityInput.PipelineId, opportunityInput.StageId, opportunityInput.Value, opportunityInput.Currency, opportunityInput.ExpectedClose, Source: lead.Source), cancellationToken).ConfigureAwait(false);
+            await opportunities.CreateWithIdAsync(opportunityId, NewOpportunityFor(lead, opportunityInput, companyId, personId), cancellationToken).ConfigureAwait(false);
             lead.ConvertedOpportunityId = opportunityId;
             await StoreAsync(lead, cancellationToken).ConfigureAwait(false);
         }
@@ -164,6 +164,70 @@ public sealed class LeadConversionService(
         outbox.Publish(CrmEvents.LeadConverted, new LeadConvertedEventData(lead.Id, personId, lead.ConvertedCompanyId, lead.ConvertedOpportunityId), lead.Id.ToString());
         await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
         return lead;
+    }
+
+    // Parties keeps a language of at most 10 characters; a longer tag of the lead is left out rather than refused.
+    private static string? PartyLanguage(Lead lead) => lead.Language is { Length: <= 10 } language ? language : null;
+
+    private static string? CompanyName(Lead lead, ConvertCompanyInput input) => CrmText.Clean(input.Name) ?? lead.Company;
+
+    private static NewOpportunity NewOpportunityFor(Lead lead, ConvertOpportunityInput input, Guid? companyId, Guid? personId)
+        => new(CrmText.Clean(input.Name) ?? lead.Company ?? lead.Name, companyId, personId, input.PipelineId, input.StageId, input.Value, input.Currency, input.ExpectedClose, Source: lead.Source);
+
+    // Everything that can be checked here is checked before the first call to Parties, so a 400 means nothing was created (what only Parties or the stored records can refuse is refused later and a repeat finishes the rest).
+    private async Task CheckInputsAsync(Lead lead, ConvertPersonInput person, ConvertLead request, CancellationToken cancellationToken)
+    {
+        var problems = new List<ValidationItem>();
+        if (lead.ConvertedPersonId is null && person.Id is null)
+        {
+            var (first, last) = SplitName(lead.Name);
+            var firstName = CrmText.Clean(person.FirstName) ?? first;
+            var lastName = CrmText.Clean(person.LastName) ?? last;
+            if (firstName is null || firstName.Length > 100)
+            {
+                problems.Add(ValidationItem.Invalid("person.firstName"));
+            }
+
+            if (lastName is null || lastName.Length > 100)
+            {
+                problems.Add(ValidationItem.Invalid("person.lastName"));
+            }
+
+            if (CrmText.Clean(person.Title)?.Length > 50)
+            {
+                problems.Add(ValidationItem.Invalid("person.title"));
+            }
+        }
+
+        if (request.Company is { Id: null } company && lead.ConvertedCompanyId is null)
+        {
+            var name = CompanyName(lead, company);
+            if (name is null || name.Length > 255)
+            {
+                problems.Add(ValidationItem.Invalid("company.name"));
+            }
+
+            var kind = CrmText.Clean(company.Kind) ?? "legalEntity";
+            if (kind is not ("legalEntity" or "naturalPerson"))
+            {
+                problems.Add(ValidationItem.Invalid("company.kind"));
+            }
+
+            if ((CrmText.Clean(company.RegistrationNumber) ?? CrmText.Clean(company.TaxNumber)) is not null && (CrmText.Clean(company.Country) ?? lead.Country) is null)
+            {
+                problems.Add(ValidationItem.Required("company.country"));
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new EolentValidationException(problems);
+        }
+
+        if (request.Opportunity is { } opportunity && lead.ConvertedOpportunityId is null)
+        {
+            await opportunities.CheckNewAsync(NewOpportunityFor(lead, opportunity, null, null), cancellationToken).ConfigureAwait(false);
+        }
     }
 
     // An existing record named in the call must be an active one of Parties (the same check as an opportunity's parties, PRD O2).
