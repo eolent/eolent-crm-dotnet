@@ -123,6 +123,14 @@ public sealed class CrmHost : IAsyncDisposable
         return (verdict.Allowed, verdict.Reason);
     });
 
+    /// <summary>Stores a score entry for a target such as <c>person:&lt;id&gt;</c>, as a score rule would.</summary>
+    public Task AddScoreEntryAsync(string targetKey, int points, DateTimeOffset? expiresAt) => InScopeAsync(async sp =>
+    {
+        sp.GetRequiredService<IRuleStore>().Add(new Eolent.Crm.Domain.ScoreEntry { Id = Guid.NewGuid(), TargetKey = targetKey, RuleId = Guid.NewGuid(), Points = points, TriggerKey = "test", CreatedAt = DateTimeOffset.UtcNow, ExpiresAt = expiresAt });
+        await sp.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        return 0;
+    });
+
     /// <summary>Suppresses and unsubscribes an address again; whether either wrote a new suppression.</summary>
     public Task<bool> SuppressAgainAsync(string address) => InScopeAsync(async sp =>
     {
@@ -151,9 +159,9 @@ public sealed class CrmHost : IAsyncDisposable
         builder.Services.AddSingleton<ITenantDirectory>(new Tenants());
         builder.Services.AddEolentAuthorization();
         var grants = new InMemoryGrantStore();
-        grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Signals", "Crm.Signals.Record", "Crm.Signals.Read", "Crm.Rules", "Crm.Rules.Manage", "Crm.Erase", "Crm.Consent", "Crm.Consent.Read", "Crm.Consent.Manage", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
-        grants.Set(Ann, ConformanceFixture.TenantB, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Signals", "Crm.Signals.Record", "Crm.Signals.Read", "Crm.Rules", "Crm.Rules.Manage", "Crm.Erase", "Crm.Consent", "Crm.Consent.Read", "Crm.Consent.Manage", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
-        grants.Set(Bob, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Email", "Crm.Email.Send");
+        grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Profiles", "Crm.Profiles.Read", "Crm.Profiles.Update", "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Signals", "Crm.Signals.Record", "Crm.Signals.Read", "Crm.Rules", "Crm.Rules.Manage", "Crm.Erase", "Crm.Consent", "Crm.Consent.Read", "Crm.Consent.Manage", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
+        grants.Set(Ann, ConformanceFixture.TenantB, false, "Crm.Profiles", "Crm.Profiles.Read", "Crm.Profiles.Update", "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Signals", "Crm.Signals.Record", "Crm.Signals.Read", "Crm.Rules", "Crm.Rules.Manage", "Crm.Erase", "Crm.Consent", "Crm.Consent.Read", "Crm.Consent.Manage", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
+        grants.Set(Bob, ConformanceFixture.TenantA, false, "Crm.Profiles", "Crm.Profiles.Read", "Crm.Leads", "Crm.Leads.Read", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Email", "Crm.Email.Send");
         grants.Set(Carol, ConformanceFixture.TenantA, false);
         grants.Set(Dan, ConformanceFixture.TenantA, false, "Crm.Activities", "Crm.Activities.Read", "Crm.Email", "Crm.Email.Read");
         grants.Set(OpportunitiesOnly, ConformanceFixture.TenantA, false, "Crm.Opportunities", "Crm.Opportunities.Read");
@@ -189,6 +197,8 @@ public sealed class CrmHost : IAsyncDisposable
             var id = await crm.LogActivityAsync(new Eolent.Crm.Contracts.CrmRecordRef(body.GetProperty("kind").GetString()!, body.GetProperty("id").GetGuid()), body.GetProperty("activityKind").GetString()!, body.GetProperty("subject").GetString()!, null, context.RequestAborted);
             return Results.Json(new { id });
         }).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped)).RequirePermission("Crm.Activities.Create");
+        _app.MapGet("/test/crm/profile", async (string kind, Guid id, Eolent.Crm.Contracts.ICrm crm, HttpContext context)
+            => Results.Json(await crm.GetProfileAsync(kind, id, context.RequestAborted))).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped)).RequirePermission("Crm.Profiles.Read");
         _app.MapGet("/test/crm/timeline", async (string kind, Guid id, int limit, Eolent.Crm.Contracts.ICrm crm, HttpContext context)
             => Results.Json(await crm.GetTimelineAsync(new Eolent.Crm.Contracts.CrmRecordRef(kind, id), limit, context.RequestAborted))).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped)).RequirePermission("Crm.Activities.Read");
         // Only the operations of this module are described: the other modules are hosted for their services, not their endpoints.
@@ -264,6 +274,15 @@ public sealed class CrmHost : IAsyncDisposable
     });
 
     /// <summary>Runs what the subscriber of <c>parties.person.erased</c> and <c>parties.company.erased</c> runs.</summary>
+    /// <summary>Erases a company in Parties itself (as its erase endpoint does), without touching this module's rows.</summary>
+    public Task ErasePartiesCompanyAsync(Guid id) => InScopeAsync(async sp =>
+    {
+        var company = await sp.GetRequiredService<Eolent.Parties.Application.ICompanyStore>().GetAsync(id, CancellationToken.None);
+        await sp.GetRequiredService<Eolent.Parties.Application.ErasureService>().EraseCompanyAsync(company!, CancellationToken.None);
+        await sp.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        return 0;
+    });
+
     public Task ErasePartyAsync(string kind, Guid id) => InScopeAsync(async sp =>
     {
         await sp.GetRequiredService<ErasureService>().ErasePartyAsync(kind, id, CancellationToken.None);

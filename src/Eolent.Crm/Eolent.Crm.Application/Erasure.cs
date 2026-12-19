@@ -20,6 +20,18 @@ public sealed record ErasedEventData(Guid Id);
 /// <summary>The tracked rows erasure changes (PRD D1 to D4); the service decides what to clear.</summary>
 public interface IErasureStore
 {
+    /// <summary>The profile of a party, tracked, or null.</summary>
+    Task<CrmProfile?> GetProfileAsync(string partyKind, Guid partyId, CancellationToken cancellationToken);
+
+    /// <summary>The stage changes of a profile, tracked.</summary>
+    Task<IReadOnlyList<StageChange>> GetStageChangesAsync(Guid profileId, CancellationToken cancellationToken);
+
+    /// <summary>The tags of a record, tracked.</summary>
+    Task<IReadOnlyList<Tag>> GetTagsAsync(string recordKind, Guid recordId, CancellationToken cancellationToken);
+
+    /// <summary>The score entries of a target (<c>person:&lt;id&gt;</c>, <c>company:&lt;id&gt;</c>), tracked.</summary>
+    Task<IReadOnlyList<ScoreEntry>> GetScoreEntriesAsync(string targetKey, CancellationToken cancellationToken);
+
     /// <summary>The signals about a record, tracked.</summary>
     Task<IReadOnlyList<Signal>> GetSignalsAsync(string recordKind, Guid recordId, CancellationToken cancellationToken);
 
@@ -95,6 +107,7 @@ public sealed class ErasureService(
         }
 
         await ClearSignalsAsync(RecordKinds.Lead, lead.Id, cancellationToken).ConfigureAwait(false);
+        await RemoveTagsAsync(RecordKinds.Lead, lead.Id, cancellationToken).ConfigureAwait(false);
         await ClearBodiesAsync(RecordKinds.Lead, lead.Id, cancellationToken).ConfigureAwait(false);
         await ClearMailAsync(RecordKinds.Lead, lead.Id, key, cancellationToken).ConfigureAwait(false);
         if (key is not null)
@@ -138,6 +151,7 @@ public sealed class ErasureService(
         opportunity.SearchKey = null;
         opportunity.ErasedAt = time.GetUtcNow();
         opportunity.UpdatedAt = opportunity.ErasedAt.Value;
+        await RemoveTagsAsync(RecordKinds.Opportunity, opportunity.Id, cancellationToken).ConfigureAwait(false);
         foreach (var contact in await store.GetContactsAsync(opportunity.Id, cancellationToken).ConfigureAwait(false))
         {
             store.Remove(contact);
@@ -188,6 +202,7 @@ public sealed class ErasureService(
         }
 
         var changed = await ClearSignalsAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
+        changed |= await ClearProfileAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
         if (partyKind == RecordKinds.Person)
         {
             // Logged mail names a lead or a person, never a company, so there is nothing of a company to remove from it.
@@ -199,6 +214,47 @@ public sealed class ErasureService(
             outbox.Publish(CrmEvents.PartyErased, new ErasedEventData(partyId), partyId.ToString());
             await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private async Task RemoveTagsAsync(string recordKind, Guid recordId, CancellationToken cancellationToken)
+    {
+        foreach (var tag in await store.GetTagsAsync(recordKind, recordId, cancellationToken).ConfigureAwait(false))
+        {
+            store.Remove(tag);
+        }
+    }
+
+    // The profile of an erased party (PRD D2, D4): owner and stage cleared, its stage changes, tags and score entries removed. The row stays, marked, so a later first use does not read as new.
+    private async Task<bool> ClearProfileAsync(string partyKind, Guid partyId, CancellationToken cancellationToken)
+    {
+        var changed = false;
+        foreach (var tag in await store.GetTagsAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false))
+        {
+            store.Remove(tag);
+            changed = true;
+        }
+
+        foreach (var entry in await store.GetScoreEntriesAsync(RecordKinds.Key(partyKind, partyId, null, null, null), cancellationToken).ConfigureAwait(false))
+        {
+            store.Remove(entry);
+            changed = true;
+        }
+
+        if (await store.GetProfileAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false) is { } profile && profile.ErasedAt is null)
+        {
+            foreach (var change in await store.GetStageChangesAsync(profile.Id, cancellationToken).ConfigureAwait(false))
+            {
+                store.Remove(change);
+            }
+
+            profile.OwnerId = null;
+            profile.LifecycleStage = null;
+            profile.ErasedAt = time.GetUtcNow();
+            profile.UpdatedAt = profile.ErasedAt.Value;
+            changed = true;
+        }
+
+        return changed;
     }
 
     private async Task<bool> ClearSignalsAsync(string kind, Guid id, CancellationToken cancellationToken)

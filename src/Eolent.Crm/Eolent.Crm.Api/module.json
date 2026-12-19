@@ -428,6 +428,18 @@
       "description": "One message a nurture rule will send, or sent, to one recipient.",
       "tenancy": "tenantScoped",
       "auditing": false
+    },
+    {
+      "name": "CrmProfile",
+      "description": "The CRM's facts about a Parties person or company: owner and lifecycle stage.",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    },
+    {
+      "name": "Tag",
+      "description": "A tag on a lead, an opportunity, a person or a company.",
+      "tenancy": "tenantScoped",
+      "auditing": true
     }
   ],
   "events": [
@@ -542,6 +554,18 @@
       "name": "parties.company.erased",
       "direction": "subscribes",
       "description": "Consumed by this module, which erases the signal data of the company."
+    },
+    {
+      "name": "crm.profile.owner-changed",
+      "direction": "publishes",
+      "entity": "CrmProfile",
+      "description": "A party's owner changed; the data carries ids only."
+    },
+    {
+      "name": "crm.profile.stage-changed",
+      "direction": "publishes",
+      "entity": "CrmProfile",
+      "description": "A party's lifecycle stage changed; the data names the rule and the signal that caused it, when they did."
     }
   ],
   "jobs": [
@@ -772,6 +796,18 @@
       "code": "Crm.Capture.Processing",
       "status": 409,
       "description": "The first delivery of this submission is still being processed; retry later."
+    },
+    {
+      "code": "Crm.Tags.Limit",
+      "status": 422,
+      "description": "A record has the most tags it may have (50).",
+      "arguments": []
+    },
+    {
+      "code": "Crm.Profiles.Erased",
+      "status": 422,
+      "description": "The party was erased; its profile and tags are not written again.",
+      "arguments": []
     }
   ],
   "operations": [
@@ -1189,6 +1225,42 @@
       "entity": "Pipeline"
     },
     {
+      "operationId": "crmProfilesGet",
+      "method": "GET",
+      "path": "/api/v1/crm/profiles/{partyKind}/{partyId}",
+      "description": "The CRM's profile of a Parties person or company (partyKind person or company): owner, lifecycle stage, tags and the score with the entries that make it up. A party with no profile shows the empty defaults (no version).",
+      "permission": "Crm.Profiles.Read",
+      "tenancy": "tenantScoped",
+      "entity": "CrmProfile"
+    },
+    {
+      "operationId": "crmProfilesSetOwner",
+      "method": "POST",
+      "path": "/api/v1/crm/profiles/{partyKind}/{partyId}/actions/set-owner",
+      "description": "Set the owner (an active user; ownerId null clears it); creates the profile on first use. Once the profile exists the change needs its version in If-Match. A change publishes crm.profile.owner-changed.",
+      "permission": "Crm.Profiles.Update",
+      "tenancy": "tenantScoped",
+      "entity": "CrmProfile"
+    },
+    {
+      "operationId": "crmProfilesSetStage",
+      "method": "POST",
+      "path": "/api/v1/crm/profiles/{partyKind}/{partyId}/actions/set-stage",
+      "description": "Move the lifecycle stage to a code of the tenant's active list; creates the profile on first use. Every change is kept (see stage-changes) and publishes crm.profile.stage-changed; the same stage changes nothing. Once the profile exists the change needs its version in If-Match.",
+      "permission": "Crm.Profiles.Update",
+      "tenancy": "tenantScoped",
+      "entity": "CrmProfile"
+    },
+    {
+      "operationId": "crmProfilesStageChanges",
+      "method": "GET",
+      "path": "/api/v1/crm/profiles/{partyKind}/{partyId}/stage-changes",
+      "description": "The lifecycle stage changes of a party, oldest first, with the user, or the rule and signal, that caused each.",
+      "permission": "Crm.Profiles.Read",
+      "tenancy": "tenantScoped",
+      "entity": "CrmProfile"
+    },
+    {
       "operationId": "crmRulesList",
       "method": "GET",
       "path": "/api/v1/crm/rules",
@@ -1277,6 +1349,42 @@
       "permission": "Crm.Consent.Manage",
       "tenancy": "tenantScoped",
       "entity": "Suppression"
+    },
+    {
+      "operationId": "crmTagsList",
+      "method": "GET",
+      "path": "/api/v1/crm/tags",
+      "description": "The tag labels of the tenant with how many records carry each, most used first, at most 500.",
+      "permission": "Crm.Profiles.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Tag"
+    },
+    {
+      "operationId": "crmTagsRemove",
+      "method": "DELETE",
+      "path": "/api/v1/crm/tags/{recordKind}/{recordId}",
+      "description": "Remove the tag named by the label query parameter; one the record does not have changes nothing.",
+      "permission": "Crm.Profiles.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Tag"
+    },
+    {
+      "operationId": "crmTagsGet",
+      "method": "GET",
+      "path": "/api/v1/crm/tags/{recordKind}/{recordId}",
+      "description": "The tags of a lead, opportunity, person or company (recordKind lead, opportunity, person or company).",
+      "permission": "Crm.Profiles.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Tag"
+    },
+    {
+      "operationId": "crmTagsAdd",
+      "method": "POST",
+      "path": "/api/v1/crm/tags/{recordKind}/{recordId}",
+      "description": "Add a tag (up to 50 characters; up to 50 tags per record, else 422 Crm.Tags.Limit). Matching ignores case and accents; a tag the record has already changes nothing.",
+      "permission": "Crm.Profiles.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Tag"
     },
     {
       "operationId": "crmTimelineList",

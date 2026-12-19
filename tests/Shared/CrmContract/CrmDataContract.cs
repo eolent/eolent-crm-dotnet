@@ -632,4 +632,106 @@ public abstract class CrmDataContract
         Assert.Equal(now.AddDays(3), steps["opportunity:" + meeting.Id]);
         Assert.Equal(2, steps.Count);
     }
+
+    [Fact]
+    [Trait("requirement", "P3")]
+    [Trait("requirement", "P4")]
+    public async Task Profiles_keep_every_stage_change_and_tags_are_unique_per_record_and_key_on_the_database()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var person = (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson("Eve", "Adams"), CancellationToken.None)).Id;
+        var profiles = sp.GetRequiredService<ProfileService>();
+        await profiles.SetStageAsync("person", person, "qualified", CancellationToken.None);
+        await profiles.SetStageAsync("person", person, "qualified", CancellationToken.None);
+        var view = await profiles.SetStageAsync("person", person, "customer", CancellationToken.None);
+        Assert.Equal("customer", view.Profile!.LifecycleStage);
+        Assert.Equal(2, (await profiles.GetChangesAsync("person", person, CancellationToken.None)).Count);
+
+        var tags = sp.GetRequiredService<TagService>();
+        await tags.AddAsync("person", person, "Café", CancellationToken.None);
+        await tags.AddAsync("person", person, "CAFE", CancellationToken.None);
+        await tags.AddAsync("person", person, "vip", CancellationToken.None);
+        Assert.Equal(2, (await tags.GetAsync("person", person, CancellationToken.None)).Count);
+        Assert.Equal(2, (await tags.ListAsync(CancellationToken.None)).Count);
+        await tags.RemoveAsync("person", person, "vip", CancellationToken.None);
+        Assert.Single(await tags.GetAsync("person", person, CancellationToken.None));
+
+        await sp.GetRequiredService<ErasureService>().ErasePartyAsync("person", person, CancellationToken.None);
+        Assert.Empty(await tags.GetAsync("person", person, CancellationToken.None));
+        Assert.Empty(await profiles.GetChangesAsync("person", person, CancellationToken.None));
+    }
+
+    [Fact]
+    [Trait("requirement", "P1")]
+    public async Task Two_first_changes_of_one_party_at_once_make_one_profile_and_both_succeed()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        Guid person;
+        await using (var scope = host.CreateAsyncScope())
+        {
+            person = (await scope.ServiceProvider.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson("Eve", "Adams"), CancellationToken.None)).Id;
+        }
+
+        async Task<string> SetAsync(string stage)
+        {
+            using var inner = AmbientTenantContext.Use(TenantA);
+            await using var scope = host.CreateAsyncScope();
+            return (await scope.ServiceProvider.GetRequiredService<ProfileService>().SetStageAsync("person", person, stage, CancellationToken.None)).Profile!.LifecycleStage!;
+        }
+
+        var results = await Task.WhenAll(SetAsync("qualified"), SetAsync("customer"), SetAsync("active"));
+        Assert.Equal(3, results.Length);
+        await using var check = host.CreateAsyncScope();
+        Assert.Equal(3, (await check.ServiceProvider.GetRequiredService<ProfileService>().GetChangesAsync("person", person, CancellationToken.None)).Count);
+    }
+
+    [Fact]
+    [Trait("requirement", "X1")]
+    public async Task Two_changes_with_the_same_expected_version_let_one_through_and_refuse_the_other()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        Guid person;
+        await using (var scope = host.CreateAsyncScope())
+        {
+            person = (await scope.ServiceProvider.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson("Eve", "Adams"), CancellationToken.None)).Id;
+            await scope.ServiceProvider.GetRequiredService<ProfileService>().SetStageAsync("person", person, "qualified", CancellationToken.None);
+        }
+
+        string version;
+        await using (var scope = host.CreateAsyncScope())
+        {
+            version = (await scope.ServiceProvider.GetRequiredService<ProfileService>().GetAsync("person", person, CancellationToken.None)).Profile!.Version;
+        }
+
+        // Both callers saw the same version; the check runs inside the write, so the second one sees the first one's change.
+        async Task<int> ChangeAsync(string stage)
+        {
+            using var inner = AmbientTenantContext.Use(TenantA);
+            await using var scope = host.CreateAsyncScope();
+            try
+            {
+                await scope.ServiceProvider.GetRequiredService<ProfileService>().SetStageAsync("person", person, stage, CancellationToken.None, current =>
+                {
+                    if (!string.Equals(current.Version, version, StringComparison.Ordinal))
+                    {
+                        throw Eolent.Kernel.Errors.EolentException.PreconditionFailed();
+                    }
+                });
+                return 200;
+            }
+            catch (Eolent.Kernel.Errors.EolentException ex)
+            {
+                return ex.Status;
+            }
+        }
+
+        var results = await Task.WhenAll(ChangeAsync("customer"), ChangeAsync("active"));
+        Assert.Equal(1, results.Count(static r => r == 200));
+        Assert.Equal(1, results.Count(static r => r == 412));
+    }
 }
