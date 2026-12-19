@@ -330,7 +330,7 @@ public sealed class ActivityService(
         await CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The timeline of one record, newest first, with cursor paging (PRD A5): activities, lead status changes and opportunity stage changes.</summary>
+    /// <summary>The timeline of one record, newest first, with cursor paging (PRD A5): activities, lead status changes, opportunity stage changes and, when <paramref name="includeSignals"/>, signals. Items of one time are ordered by <see cref="TimelineItem.Rank"/>.</summary>
     public async Task<TimelinePage> TimelineAsync(string recordKey, int limit, ActivityPosition? before, CancellationToken cancellationToken, bool includeSignals = true)
     {
         var items = await store.GetTimelineAsync(recordKey, before, limit + 1, includeSignals, cancellationToken).ConfigureAwait(false);
@@ -663,4 +663,27 @@ public sealed class RemindersJob(ActivityService service, IActivityReminders rem
 
     /// <inheritdoc />
     public async Task RunAsync(Eolent.Kernel.Jobs.JobContext context, CancellationToken cancellationToken) => await service.RunRemindersAsync(reminders, MaxPerRun, cancellationToken).ConfigureAwait(false);
+}
+
+/// <summary>What the caller of a timeline may see (PRD A5, S2): the same rules for the HTTP route and the facade.</summary>
+/// <param name="Activities">Whether the caller may read activities at all (<c>Crm.Activities.Read</c>); false also when there is no caller.</param>
+/// <param name="Signals">Whether signals may appear (<c>Crm.Signals.Read</c>).</param>
+/// <param name="Mail">Whether the subject of logged mail may appear (<c>Crm.Email.Read</c>).</param>
+public sealed record TimelineAccess(bool Activities, bool Signals, bool Mail)
+{
+    /// <summary>Resolves the caller once and asks the permissions; with no caller nothing is allowed.</summary>
+    public static async Task<TimelineAccess> ForAsync(Eolent.Kernel.Authorization.ICallerAccessor callers, Eolent.Kernel.Authorization.IPermissionChecker permissions, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(callers);
+        ArgumentNullException.ThrowIfNull(permissions);
+        if (callers.Current is not { } caller)
+        {
+            return new TimelineAccess(false, false, false);
+        }
+
+        return new TimelineAccess(
+            await permissions.HasAsync(caller, "Crm.Activities.Read", cancellationToken).ConfigureAwait(false),
+            await permissions.HasAsync(caller, "Crm.Signals.Read", cancellationToken).ConfigureAwait(false),
+            await permissions.HasAsync(caller, "Crm.Email.Read", cancellationToken).ConfigureAwait(false));
+    }
 }

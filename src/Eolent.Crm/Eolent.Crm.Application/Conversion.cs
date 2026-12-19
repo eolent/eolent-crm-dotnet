@@ -66,6 +66,7 @@ public sealed class LeadConversionService(
     IPersonLookup people,
     ICompanyLookup companies,
     OpportunityService opportunities,
+    OptionService options,
     IActivityStore activities,
     ILeadStore leads,
     ICallerAccessor callers,
@@ -145,7 +146,7 @@ public sealed class LeadConversionService(
         if (request.Opportunity is { } opportunityInput && lead.ConvertedOpportunityId is null)
         {
             var opportunityId = DerivedId(lead.Id, "opportunity");
-            await opportunities.CreateWithIdAsync(opportunityId, NewOpportunityFor(lead, opportunityInput, companyId, personId), cancellationToken).ConfigureAwait(false);
+            await opportunities.CreateWithIdAsync(opportunityId, NewOpportunityFor(lead, opportunityInput, companyId, personId, await OpportunitySourceAsync(lead, cancellationToken).ConfigureAwait(false)), cancellationToken).ConfigureAwait(false);
             lead.ConvertedOpportunityId = opportunityId;
             await StoreAsync(lead, cancellationToken).ConfigureAwait(false);
         }
@@ -171,8 +172,21 @@ public sealed class LeadConversionService(
 
     private static string? CompanyName(Lead lead, ConvertCompanyInput input) => CrmText.Clean(input.Name) ?? lead.Company;
 
-    private static NewOpportunity NewOpportunityFor(Lead lead, ConvertOpportunityInput input, Guid? companyId, Guid? personId)
-        => new(CrmText.Clean(input.Name) ?? lead.Company ?? lead.Name, companyId, personId, input.PipelineId, input.StageId, input.Value, input.Currency, input.ExpectedClose, Source: lead.Source);
+    private static NewOpportunity NewOpportunityFor(Lead lead, ConvertOpportunityInput input, Guid? companyId, Guid? personId, string? source)
+        => new(CrmText.Clean(input.Name) ?? lead.Company ?? lead.Name, companyId, personId, input.PipelineId, input.StageId, input.Value, input.Currency, input.ExpectedClose, Source: source);
+
+    // The opportunity keeps the lead's source while that source is still active in the tenant's list; a source that was deactivated since the lead was created must not make the conversion impossible, so the opportunity gets the default.
+    private async Task<string?> OpportunitySourceAsync(Lead lead, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await options.ResolveSourceAsync(lead.Source, cancellationToken).ConfigureAwait(false);
+        }
+        catch (EolentValidationException)
+        {
+            return null;
+        }
+    }
 
     // Everything that can be checked here is checked before the first call to Parties, so a 400 means nothing was created (what only Parties or the stored records can refuse is refused later and a repeat finishes the rest).
     private async Task CheckInputsAsync(Lead lead, ConvertPersonInput person, ConvertLead request, CancellationToken cancellationToken)
@@ -226,7 +240,7 @@ public sealed class LeadConversionService(
 
         if (request.Opportunity is { } opportunity && lead.ConvertedOpportunityId is null)
         {
-            await opportunities.CheckNewAsync(NewOpportunityFor(lead, opportunity, null, null), cancellationToken).ConfigureAwait(false);
+            await opportunities.CheckNewAsync(NewOpportunityFor(lead, opportunity, null, null, await OpportunitySourceAsync(lead, cancellationToken).ConfigureAwait(false)), cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -228,6 +228,7 @@ public sealed class OpportunityService(
 
         await ResolveStageAsync(request.PipelineId, request.StageId, cancellationToken).ConfigureAwait(false);
         CheckMoney(request.Value, request.Currency);
+        await options.ResolveSourceAsync(CrmText.Clean(request.Source), cancellationToken).ConfigureAwait(false);
         if (request.Probability is < 0 or > 100)
         {
             throw new EolentValidationException([ValidationItem.Invalid("probability")]);
