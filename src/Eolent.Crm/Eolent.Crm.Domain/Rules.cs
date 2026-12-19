@@ -111,6 +111,9 @@ public sealed class ScoreEntry : ITenantScoped
 
     /// <summary>When the points stop counting, or null when they do not decay.</summary>
     public DateTimeOffset? ExpiresAt { get; set; }
+
+    /// <summary>When the expiry of these points was taken out of the lead's score by the expiry job; null while it has not been.</summary>
+    public DateTimeOffset? ExpiryAppliedAt { get; set; }
 }
 
 /// <summary>A rule fired once for a trigger and a target (PRD RL2): unique, so a repeat of the trigger does nothing more.</summary>

@@ -599,11 +599,12 @@ public sealed class EfRuleStore(EolentDbContext context) : IRuleStore
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<Guid>> GetLeadsWithExpiredEntriesAsync(DateTimeOffset now, int max, CancellationToken cancellationToken)
-    {
-        // Entries that expired in the last week: the daily job has seen the older ones, so a lead is not looked at again for ever.
-        var cutoff = now.AddDays(-7);
-        return await context.Set<ScoreEntry>().AsNoTracking().Where(e => e.LeadId != null && e.ExpiresAt != null && e.ExpiresAt <= now && e.ExpiresAt > cutoff).Select(static e => e.LeadId!.Value).Distinct().Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
-    }
+        => await context.Set<ScoreEntry>().AsNoTracking().Where(e => e.LeadId != null && e.ExpiresAt != null && e.ExpiresAt <= now && e.ExpiryAppliedAt == null)
+            .GroupBy(static e => e.LeadId!.Value).OrderBy(static g => g.Min(static e => e.ExpiresAt)).ThenBy(static g => g.Key).Select(static g => g.Key).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ScoreEntry>> GetUnappliedExpiredAsync(Guid leadId, DateTimeOffset now, CancellationToken cancellationToken)
+        => await context.Set<ScoreEntry>().Where(e => e.LeadId == leadId && e.ExpiresAt != null && e.ExpiresAt <= now && e.ExpiryAppliedAt == null).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
     public Task<AssignmentCursor?> FindCursorAsync(Guid ruleId, CancellationToken cancellationToken) => context.Set<AssignmentCursor>().SingleOrDefaultAsync(c => c.RuleId == ruleId, cancellationToken);

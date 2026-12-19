@@ -125,7 +125,6 @@ public sealed class ErasureService(
 
         opportunity.Name = Placeholder;
         opportunity.SearchKey = null;
-        opportunity.LostReason = null;
         opportunity.ErasedAt = time.GetUtcNow();
         opportunity.UpdatedAt = opportunity.ErasedAt.Value;
         foreach (var contact in await store.GetContactsAsync(opportunity.Id, cancellationToken).ConfigureAwait(false))
@@ -173,7 +172,11 @@ public sealed class ErasureService(
         }
 
         var changed = await ClearSignalsAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
-        changed |= await ClearMailAsync(partyKind, partyId, null, cancellationToken).ConfigureAwait(false);
+        if (partyKind == RecordKinds.Person)
+        {
+            // Logged mail names a lead or a person, never a company, so there is nothing of a company to remove from it.
+            changed |= await ClearMailAsync(partyKind, partyId, null, cancellationToken).ConfigureAwait(false);
+        }
         if (changed)
         {
             audit.RecordAction(Module, "Signal", partyId.ToString(), "erase-party");

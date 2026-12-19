@@ -43,7 +43,10 @@ public interface IRuleStore
     /// <summary>The sum of the entries of a target that have not expired at <paramref name="now"/>.</summary>
     Task<int> SumLiveAsync(string targetKey, DateTimeOffset now, CancellationToken cancellationToken);
 
-    /// <summary>The leads with an entry that expired in the last seven days and whose score may be out of date, at most <paramref name="max"/>.</summary>
+    /// <summary>The tracked entries of a lead that expired and are not yet accounted for in its score.</summary>
+    Task<IReadOnlyList<ScoreEntry>> GetUnappliedExpiredAsync(Guid leadId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>The leads with an entry that expired and is not yet accounted for in the score, the longest waiting first, at most <paramref name="max"/>.</summary>
     Task<IReadOnlyList<Guid>> GetLeadsWithExpiredEntriesAsync(DateTimeOffset now, int max, CancellationToken cancellationToken);
 
     /// <summary>The cursor of a round-robin rule, tracked, or null.</summary>
@@ -518,15 +521,37 @@ public sealed class RuleEngine(
         ArgumentNullException.ThrowIfNull(root);
         try
         {
+            // Serialisable, and repeated from a clean tracker when a unique index rejects the save: two leads that race for the first round-robin cursor both end up with an owner.
+            await CrmTransactions.RunAsync(unit, token => RunCoreAsync(root, token), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Failed(log, root.Kind, ex);
+        }
+    }
+
+    private async Task<int> RunCoreAsync(RuleTrigger root, CancellationToken cancellationToken)
+    {
+        {
             var rules = await store.GetRulesAsync(true, cancellationToken).ConfigureAwait(false);
             if (rules.Count == 0 && !assigners.Any())
             {
-                return;
+                return 0;
             }
 
             var queue = new Queue<RuleTrigger>();
             queue.Enqueue(root);
+
+            // RL7: every enabled rule is read once before any is used, so a rule that cannot be read is switched off by the first event that reaches the engine, whatever else matched.
             var dirty = false;
+            foreach (var rule in rules.ToList())
+            {
+                if (!Evaluable(rule))
+                {
+                    dirty = true;
+                }
+            }
+
             while (queue.TryDequeue(out var trigger))
             {
                 if (trigger.Depth > MaxDepth)
@@ -543,10 +568,8 @@ public sealed class RuleEngine(
             {
                 await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Failed(log, root.Kind, ex);
+
+            return 0;
         }
     }
 
@@ -584,9 +607,10 @@ public sealed class RuleEngine(
             dirty = true;
         }
 
-        if (dirty && lead is not null)
+        if (pending != 0 && lead is not null)
         {
-            lead.Score = await store.SumLiveAsync(target, now, cancellationToken).ConfigureAwait(false) + pending;
+            // The tracked lead already holds the total, including awards of earlier steps of this run that are not saved yet; the new live points are added to it.
+            lead.Score += pending;
         }
 
         if (lead is null)
@@ -650,6 +674,7 @@ public sealed class RuleEngine(
     {
         Guid? owner = null;
         Guid? byRule = null;
+        var disabled = false;
         foreach (var custom in assigners)
         {
             if (await custom.ChooseOwnerAsync(lead, cancellationToken).ConfigureAwait(false) is { } chosen && await IsActiveAsync(chosen, cancellationToken).ConfigureAwait(false))
@@ -665,6 +690,7 @@ public sealed class RuleEngine(
             {
                 if (!Evaluable(rule))
                 {
+                    disabled = true;
                     continue;
                 }
 
@@ -685,7 +711,8 @@ public sealed class RuleEngine(
 
         if (owner is not { } user)
         {
-            return false;
+            // A rule switched off above is a change that has to be saved.
+            return disabled;
         }
 
         lead.OwnerId = user;
@@ -804,6 +831,11 @@ public sealed class ScoreService(IRuleStore store, ILeadStore leads, IUnitOfWork
                 continue;
             }
 
+            foreach (var entry in await store.GetUnappliedExpiredAsync(id, now, cancellationToken).ConfigureAwait(false))
+            {
+                entry.ExpiryAppliedAt = now;
+            }
+
             var live = await store.SumLiveAsync(RecordKinds.Key(RecordKinds.Lead, id, null, null, null), now, cancellationToken).ConfigureAwait(false);
             if (live != lead.Score)
             {
@@ -813,11 +845,7 @@ public sealed class ScoreService(IRuleStore store, ILeadStore leads, IUnitOfWork
             }
         }
 
-        if (changed > 0)
-        {
-            await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
-        }
-
+        await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
         return changed;
     }
 }

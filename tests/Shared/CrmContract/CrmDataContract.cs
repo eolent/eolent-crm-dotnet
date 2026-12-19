@@ -498,4 +498,35 @@ public abstract class CrmDataContract
         await using var scope = host.CreateAsyncScope();
         return await work(scope.ServiceProvider);
     }
+
+    [Fact]
+    [Trait("requirement", "RL3")]
+    public async Task The_expiry_run_works_through_a_backlog_in_batches_and_never_looks_at_a_settled_lead_again()
+    {
+        var clock = new MutableClock();
+        await using var host = NewHost(clock);
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        await sp.GetRequiredService<RuleService>().CreateAsync(new NewRule("score", "Deployed", Condition: System.Text.Json.JsonDocument.Parse("{\"trigger\":\"signal\",\"signalKind\":\"first-deploy\"}").RootElement, Action: System.Text.Json.JsonDocument.Parse("{\"points\":7,\"decayDays\":1}").RootElement), CancellationToken.None);
+        var signals = sp.GetRequiredService<SignalService>();
+        var leadIds = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            var id = await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("Eve Adams", "eve" + i + "@example.test"), CancellationToken.None);
+            leadIds.Add(id);
+            await signals.RecordAsync(new NewSignal("first-deploy", "d" + i, LeadId: id), CancellationToken.None);
+        }
+
+        clock.Now = clock.Now.AddDays(30);
+        var score = sp.GetRequiredService<ScoreService>();
+        await score.ExpireAsync(2, CancellationToken.None);
+        await score.ExpireAsync(2, CancellationToken.None);
+        foreach (var id in leadIds)
+        {
+            Assert.Equal(0, (await score.GetAsync(id, CancellationToken.None)).Score);
+        }
+
+        Assert.Equal(0, await score.ExpireAsync(2, CancellationToken.None));
+    }
 }
