@@ -4603,6 +4603,13 @@
                           "null"
                         ],
                         "default": null
+                      },
+                      "country": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
                       }
                     },
                     "default": null
@@ -4674,6 +4681,10 @@
                       "null"
                     ],
                     "default": null
+                  },
+                  "membership": {
+                    "type": "boolean",
+                    "default": true
                   }
                 }
               }

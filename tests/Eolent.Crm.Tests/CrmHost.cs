@@ -175,6 +175,8 @@ public sealed class CrmHost : IAsyncDisposable
 
     public Task<Guid> CreateCompanyAsync(string name, string registrationNumber, string country) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreateCompanyAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewCompany(name, "legalEntity", registrationNumber, null, country), CancellationToken.None)).Id);
 
+    public Task<int> CountMembershipsAsync(Guid company, Guid person) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IMembershipLookup>().GetForCompanyAsync(company, null, CancellationToken.None)).Count(m => m.PersonId == person));
+
     /// <summary>Stores a rule the API would refuse (hand-edited data), as a stored rule that can no longer be read.</summary>
     public Task AddBrokenRuleAsync(string kind, string condition, string action) => InScopeAsync(async sp =>
     {

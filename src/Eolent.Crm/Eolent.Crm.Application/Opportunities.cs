@@ -214,6 +214,24 @@ public sealed class OpportunityService(
         }, cancellationToken);
     }
 
+    /// <summary>Checks, without writing anything, what <see cref="CreateAsync"/> can check before its parties exist (name, pipeline and stage, value and currency): lead conversion runs it before its first call to Parties, so a refusal leaves nothing behind.</summary>
+    internal async Task CheckNewAsync(NewOpportunity request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var name = CrmText.Clean(request.Name);
+        if (name is null || name.Length > 200)
+        {
+            throw new EolentValidationException([ValidationItem.Invalid("name")]);
+        }
+
+        await ResolveStageAsync(request.PipelineId, request.StageId, cancellationToken).ConfigureAwait(false);
+        CheckMoney(request.Value, request.Currency);
+        if (request.Probability is < 0 or > 100)
+        {
+            throw new EolentValidationException([ValidationItem.Invalid("probability")]);
+        }
+    }
+
     /// <summary>One opportunity, or a not found error.</summary>
     public async Task<Opportunity> GetRequiredAsync(Guid id, CancellationToken cancellationToken)
         => await store.GetAsync(id, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound();

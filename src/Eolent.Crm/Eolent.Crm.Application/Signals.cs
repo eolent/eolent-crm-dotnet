@@ -105,7 +105,23 @@ public sealed class SignalService(
         }
 
         var data = CheckData(request.Data);
-        var (leadId, personId, companyId) = await ResolveSubjectAsync(request, cancellationToken).ConfigureAwait(false);
+        (Guid? LeadId, Guid? PersonId, Guid? CompanyId) subject;
+        try
+        {
+            subject = await ResolveSubjectAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (EolentException ex) when (ex.Code == CrmErrors.LeadDuplicate)
+        {
+            // A request with the same kind and external id created the lead for this address a moment ago: it returns that signal, or attaches to that lead (S1, X2).
+            if (await store.FindAsync(kind!, externalId!, cancellationToken).ConfigureAwait(false) is { } winner)
+            {
+                return new RecordedSignal(winner, false);
+            }
+
+            subject = await ResolveSubjectAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+
+        var (leadId, personId, companyId) = subject;
         var now = time.GetUtcNow();
         var signal = new Signal
         {

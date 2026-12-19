@@ -127,4 +127,38 @@ public sealed class ConversionTests
         Assert.Equal(HttpStatusCode.BadRequest, (await ConvertAsync(ann, lead, new { company = new { id = Guid.NewGuid() } })).Response.StatusCode);
         Assert.Equal(0, await host.CountPeopleByEmailAsync("eve@example.test"));
     }
+
+    [Fact]
+    [Trait("requirement", "L5")]
+    public async Task What_can_be_checked_locally_is_refused_before_anything_is_created_in_Parties()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var (lead, _) = await LeadAsync(ann, new { name = "Eve Adams", email = "eve@example.test" });
+        Assert.Equal(HttpStatusCode.BadRequest, (await ConvertAsync(ann, lead, new { company = new { } })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ConvertAsync(ann, lead, new { company = new { name = "Acme", kind = "club" } })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ConvertAsync(ann, lead, new { company = new { name = "Acme", registrationNumber = "123" } })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ConvertAsync(ann, lead, new { opportunity = new { value = 5 } })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ConvertAsync(ann, lead, new { opportunity = new { stageId = Guid.NewGuid() } })).Response.StatusCode);
+        Assert.Equal(0, await host.CountPeopleByEmailAsync("eve@example.test"));
+        var untouched = await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/leads/" + lead));
+        Assert.Equal(JsonValueKind.Null, untouched.GetProperty("convertedPersonId").ValueKind);
+    }
+
+    [Fact]
+    [Trait("requirement", "L5")]
+    public async Task An_existing_person_and_company_are_linked_unless_the_call_says_not_to()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var person = await host.CreatePersonAsync("Pat", "Jones", "pat@example.test");
+        var company = await host.CreateCompanyAsync("Acme");
+        var (lead, _) = await LeadAsync(ann, new { name = "Eve Adams", email = "eve@example.test" });
+        var (response, _) = await ConvertAsync(ann, lead, new { person = new { id = person }, company = new { id = company }, relationshipCode = "contact" });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, await host.CountMembershipsAsync(company, person));
+        var (second, _) = await LeadAsync(ann, new { name = "Eve Adams", email = "eve2@example.test" });
+        Assert.Equal(HttpStatusCode.OK, (await ConvertAsync(ann, second, new { person = new { id = person }, company = new { id = company }, membership = false })).Response.StatusCode);
+        Assert.Equal(1, await host.CountMembershipsAsync(company, person));
+    }
 }
