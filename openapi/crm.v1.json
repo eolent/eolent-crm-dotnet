@@ -6441,7 +6441,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged.",
+        "summary": "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged, only to a caller with Crm.Activities.Read (otherwise both are null and filter[flagged] is refused). A task always has a due date, so every open step has a date.",
         "x-eolent-permission": "Crm.Opportunities.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -6505,7 +6505,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged.",
+            "description": "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged, only to a caller with Crm.Activities.Read (otherwise both are null and filter[flagged] is refused). A task always has a due date, so every open step has a date.",
             "content": {
               "application/json": {
                 "schema": {

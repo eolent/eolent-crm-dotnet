@@ -131,9 +131,9 @@ internal static class OpportunityEndpoints
             .EmitsETag()
             .Produces<StageResponse>(StatusCodes.Status200OK);
 
-        endpoints.MapGet("/api/v1/crm/opportunities", (Func<HttpContext, OpportunityService, ListCursorCodec, IActivityStore, TimeProvider, Task<IResult>>)ListAsync)
+        endpoints.MapGet("/api/v1/crm/opportunities", (Func<HttpContext, OpportunityService, ListCursorCodec, IActivityStore, TimeProvider, Eolent.Kernel.Authorization.ICallerAccessor, Eolent.Kernel.Authorization.IPermissionChecker, Task<IResult>>)ListAsync)
             .RequirePermission("Crm.Opportunities.Read")
-            .EolentOperation(Module, "crmOpportunitiesList", Tenancy.TenantScoped, "Opportunity", "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged.")
+            .EolentOperation(Module, "crmOpportunitiesList", Tenancy.TenantScoped, "Opportunity", "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged, only to a caller with Crm.Activities.Read (otherwise both are null and filter[flagged] is refused). A task always has a due date, so every open step has a date.")
             .EolentList(Spec)
             .Produces<OpportunityListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/opportunities", (Func<HttpContext, OpportunityService, Task<IResult>>)CreateAsync)
@@ -209,7 +209,8 @@ internal static class OpportunityEndpoints
         => new(o.Id, o.Name, o.CompanyId, o.PersonId, o.PipelineId, o.StageId, o.Value, o.Currency, o.ExpectedClose, o.Probability, o.OwnerId, o.Source, o.LostReason, o.ClosedAt,
             contacts?.Select(static c => new ContactResponse(c.PersonId, c.Role)).ToList(), documents?.Select(static d => new DocumentResponse(d.Module, d.EntityType, d.EntityId, d.Title)).ToList(), o.Version, o.CreatedAt, o.UpdatedAt);
 
-    // The next step and the flag are shown in the list (PRD A4): open and without a step that is still to come.
+    // The next step and the flag are shown in the list (PRD A4). Open means ClosedAt is null, as in the filter. A task always has a due date and a meeting a start,
+    // so every open step has a date; should a step ever lack one, it counts as a step (not flagged, nextStepAt null) in the item and in the filter alike.
     private static OpportunityResponse WithStep(OpportunityResponse shown, Opportunity o, IReadOnlyDictionary<string, DateTimeOffset> steps)
     {
         var next = steps.TryGetValue(RecordKinds.Key(RecordKinds.Opportunity, o.Id, null, null, null), out var at) && at != DateTimeOffset.MaxValue ? at : (DateTimeOffset?)null;
@@ -339,7 +340,7 @@ internal static class OpportunityEndpoints
         return Results.Json(new StageHistoryResponse([.. items.Select(static c => new StageChangeResponse(c.FromStageId, c.ToStageId, c.LostReason, c.Value, c.Currency, c.ChangedAt, c.ChangedBy))]));
     }
 
-    private static async Task<IResult> ListAsync(HttpContext context, OpportunityService service, ListCursorCodec codec, IActivityStore activities, TimeProvider time)
+    private static async Task<IResult> ListAsync(HttpContext context, OpportunityService service, ListCursorCodec codec, IActivityStore activities, TimeProvider time, Eolent.Kernel.Authorization.ICallerAccessor callers, Eolent.Kernel.Authorization.IPermissionChecker permissions)
     {
         var request = ListQueryParser.Parse(context.Request, Spec);
         if (request.Sort.Count > 1 || request.Sort[0].Property != "createdAt" || !request.Sort[0].Descending)
@@ -356,6 +357,14 @@ internal static class OpportunityEndpoints
         }
 
         var flagged = One("flagged") is { } f ? (bool.TryParse(f, out var yes) ? yes : throw new EolentValidationException([ValidationItem.InvalidParameter("filter[flagged]")])) : false;
+
+        // The next step comes from tasks and meetings, so it is shown, and the flag filter allowed, only to a caller who may read activities (PRD A4, A5).
+        var mayReadActivities = (await TimelineAccess.ForAsync(callers, permissions, context.RequestAborted).ConfigureAwait(false)).Activities;
+        if (flagged && !mayReadActivities)
+        {
+            throw EolentException.Forbidden();
+        }
+
         var now = time.GetUtcNow();
         var filter = new OpportunityFilter(Id("pipeline"), Id("stage"), state, Id("owner"), Id("company"), Id("person"), request.Search, flagged, now);
         OpportunityPosition? after = null;
@@ -374,6 +383,11 @@ internal static class OpportunityEndpoints
         int? total = request.IncludeTotal ? await service.CountAsync(filter, context.RequestAborted).ConfigureAwait(false) : null;
         var page = await service.ListAsync(filter, request.Limit, after, context.RequestAborted).ConfigureAwait(false);
         string? next = page.HasMore ? codec.Encode(Cursor, request, [MergePatch.Stamp(page.Items[^1].CreatedAt), page.Items[^1].Id.ToString()]) : null;
+        if (!mayReadActivities)
+        {
+            return Results.Json(new OpportunityListResponse([.. page.Items.Select(static o => Show(o))], next, total));
+        }
+
         var steps = await activities.GetNextStepsAsync([.. page.Items.Select(static o => RecordKinds.Key(RecordKinds.Opportunity, o.Id, null, null, null))], now, context.RequestAborted).ConfigureAwait(false);
         return Results.Json(new OpportunityListResponse([.. page.Items.Select(o => WithStep(Show(o), o, steps))], next, total));
     }

@@ -236,12 +236,11 @@ public sealed class EfOpportunityStore(EolentDbContext context) : IOpportunitySt
 
         if (filter.Flagged)
         {
-            // An open opportunity with no next step, or with only overdue ones (PRD A4).
+            // An open opportunity (ClosedAt is null, as in the list item's flag) with no next step, or with only overdue ones (PRD A4); a step without a date, which a task or meeting cannot have today, counts as a step.
             var now = filter.Now ?? DateTimeOffset.UtcNow;
-            var open = context.Set<PipelineStage>().Where(s => s.Kind == StageKinds.Open).Select(static s => s.Id);
             var withStep = context.Set<ActivityLink>().Where(l => l.RecordKind == RecordKinds.Opportunity)
                 .Join(context.Set<Activity>().Where(a => a.DoneAt == null && ((a.Kind == ActivityKinds.Task && (a.DueAt == null || a.DueAt >= now)) || (a.Kind == ActivityKinds.Meeting && a.StartsAt != null && a.StartsAt >= now))), static l => l.ActivityId, static a => a.Id, static (l, _) => l.RecordId);
-            all = all.Where(o => open.Contains(o.StageId) && !withStep.Contains(o.Id));
+            all = all.Where(o => o.ClosedAt == null && !withStep.Contains(o.Id));
         }
 
         if (!string.IsNullOrWhiteSpace(filter.Text))

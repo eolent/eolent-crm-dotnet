@@ -216,17 +216,58 @@ public sealed class ContractsTests
         var planned = await OpportunityAsync("Planned");
         var overdue = await OpportunityAsync("Overdue");
         var done = await OpportunityAsync("Done");
-        async Task TaskAsync(Guid opportunity, DateTimeOffset due)
-            => Assert.Equal(HttpStatusCode.Created, (await PostAsync(ann, "/api/v1/crm/activities", new { kind = "task", subject = "Call", ownerId = CrmHost.Ann, dueAt = due, links = new[] { new { kind = "opportunity", recordId = opportunity } } })).Response.StatusCode);
+        var pastMeeting = await OpportunityAsync("PastMeeting");
+        var futureMeeting = await OpportunityAsync("FutureMeeting");
+        var lost = await OpportunityAsync("Lost");
+        async Task<JsonElement> TaskAsync(Guid opportunity, DateTimeOffset due)
+        {
+            var (response, body) = await PostAsync(ann, "/api/v1/crm/activities", new { kind = "task", subject = "Call", ownerId = CrmHost.Ann, dueAt = due, links = new[] { new { kind = "opportunity", recordId = opportunity } } });
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            return body;
+        }
+
+        async Task MeetingAsync(Guid opportunity, DateTimeOffset starts)
+            => Assert.Equal(HttpStatusCode.Created, (await PostAsync(ann, "/api/v1/crm/activities", new { kind = "meeting", subject = "Demo", startsAt = starts, endsAt = starts.AddHours(1), links = new[] { new { kind = "opportunity", recordId = opportunity } } })).Response.StatusCode);
         await TaskAsync(planned, DateTimeOffset.UtcNow.AddDays(2));
         await TaskAsync(overdue, DateTimeOffset.UtcNow.AddDays(-2));
-        await TaskAsync(done, DateTimeOffset.UtcNow.AddDays(1));
+        var doneTask = await TaskAsync(done, DateTimeOffset.UtcNow.AddDays(1));
+        using (var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/crm/activities/" + doneTask.GetProperty("id").GetGuid() + "/actions/set-done") { Content = CrmHost.Json(new { done = true }) })
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", "\"" + doneTask.GetProperty("version").GetString() + "\"");
+            Assert.Equal(HttpStatusCode.OK, (await ann.SendAsync(request)).StatusCode);
+        }
+
+        await MeetingAsync(pastMeeting, DateTimeOffset.UtcNow.AddDays(-1));
+        await MeetingAsync(futureMeeting, DateTimeOffset.UtcNow.AddDays(3));
+
+        // An opportunity moved to a closed stage is neither flagged in the list nor in the filter, whatever its steps.
+        var sales = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/pipelines"))).GetProperty("items").EnumerateArray().Single(static p => p.GetProperty("name").GetString() == "sales");
+        var lostStage = sales.GetProperty("stages").EnumerateArray().Single(static s => s.GetProperty("name").GetString() == "lost").GetProperty("id").GetGuid();
+        var lostView = await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/opportunities/" + lost));
+        using (var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/crm/opportunities/{lost}/actions/set-stage") { Content = CrmHost.Json(new { stageId = lostStage, lostReason = "price" }) })
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", "\"" + lostView.GetProperty("version").GetString() + "\"");
+            Assert.Equal(HttpStatusCode.OK, (await ann.SendAsync(request)).StatusCode);
+        }
+
         var flagged = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/opportunities?filter[flagged]=true"))).GetProperty("items");
-        Assert.Equal(new[] { bare, overdue }.OrderBy(static g => g), flagged.EnumerateArray().Select(static o => o.GetProperty("id").GetGuid()).OrderBy(static g => g));
+        Assert.Equal(new[] { bare, overdue, done, pastMeeting }.OrderBy(static g => g), flagged.EnumerateArray().Select(static o => o.GetProperty("id").GetGuid()).OrderBy(static g => g));
         var all = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/opportunities"))).GetProperty("items").EnumerateArray().ToDictionary(static o => o.GetProperty("id").GetGuid());
         Assert.False(all[planned].GetProperty("flagged").GetBoolean());
         Assert.NotEqual(JsonValueKind.Null, all[planned].GetProperty("nextStepAt").ValueKind);
         Assert.True(all[bare].GetProperty("flagged").GetBoolean());
+        Assert.True(all[done].GetProperty("flagged").GetBoolean());
+        Assert.True(all[pastMeeting].GetProperty("flagged").GetBoolean());
+        Assert.False(all[futureMeeting].GetProperty("flagged").GetBoolean());
+        Assert.False(all[lost].GetProperty("flagged").GetBoolean());
+
+        // Without Crm.Activities.Read the next step is not shown and the flag filter is refused.
+        var viewer = host.Client(CrmHost.OpportunitiesOnly);
+        var seen = (await CrmHost.ReadAsync(await viewer.GetAsync("/api/v1/crm/opportunities"))).GetProperty("items").EnumerateArray().ToList();
+        Assert.NotEmpty(seen);
+        Assert.All(seen, static o => Assert.Equal(JsonValueKind.Null, o.GetProperty("nextStepAt").ValueKind));
+        Assert.All(seen, static o => Assert.Equal(JsonValueKind.Null, o.GetProperty("flagged").ValueKind));
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/v1/crm/opportunities?filter[flagged]=true")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync("/api/v1/crm/opportunities?filter[flagged]=maybe")).StatusCode);
     }
 }
