@@ -280,11 +280,10 @@ internal static class ActivityEndpoints
         var request = ListQueryParser.Parse(context.Request, TimelineSpec);
         var record = One(request, "record") is { } r ? CheckRecord(r) : throw new EolentValidationException([ValidationItem.Required("filter[record]")]);
         var after = Position(codec, request, TimelineCursor);
-        var page = await service.TimelineAsync(record, request.Limit, after, context.RequestAborted).ConfigureAwait(false);
-
-        // Without Crm.Email.Read a logged e-mail shows as an entry without its subject (PRD A5).
-        var mayRead = callers.Current is { } caller && await permissions.HasAsync(caller, "Crm.Email.Read", context.RequestAborted).ConfigureAwait(false);
+        // Signals need Crm.Signals.Read and the subject of logged e-mail Crm.Email.Read (PRD S2, A5); the facade applies the same rules.
+        var access = await TimelineAccess.ForAsync(callers, permissions, context.RequestAborted).ConfigureAwait(false);
+        var page = await service.TimelineAsync(record, request.Limit, after, context.RequestAborted, access.Signals).ConfigureAwait(false);
         string? next = page.HasMore ? codec.Encode(TimelineCursor, request, [MergePatch.Stamp(page.Items[^1].At), page.Items[^1].Id.ToString(), page.Items[^1].Rank.ToString(CultureInfo.InvariantCulture)]) : null;
-        return Results.Json(new TimelineResponse([.. page.Items.Select(i => new TimelineItemResponse(i.Type, i.Id, i.At, i.Kind, i.Kind == ActivityKinds.Email && !mayRead ? null : i.Subject, i.From, i.To, i.Reason, i.By))], next));
+        return Results.Json(new TimelineResponse([.. page.Items.Select(i => new TimelineItemResponse(i.Type, i.Id, i.At, i.Kind, i.Kind == ActivityKinds.Email && !access.Mail ? null : i.Subject, i.From, i.To, i.Reason, i.By))], next));
     }
 }

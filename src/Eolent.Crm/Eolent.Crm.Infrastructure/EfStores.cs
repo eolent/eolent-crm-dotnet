@@ -294,13 +294,13 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
         => await context.Set<Activity>().Where(a => a.Kind == ActivityKinds.Task && a.DoneAt == null && a.ReminderSentAt == null && a.DueAt <= now).OrderBy(static a => a.DueAt).ThenBy(static a => a.Id).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, bool includeSignals, CancellationToken cancellationToken)
     {
         var items = new List<TimelineItem>();
         var activities = context.Set<ActivityLink>().AsNoTracking().Where(l => l.RecordKey == recordKey).Join(context.Set<Activity>().AsNoTracking(), static l => l.ActivityId, static a => a.Id, static (_, a) => a);
         if (before is not null)
         {
-            // Items of one time are ordered by source (activity, then status or stage change), then by id in the database's own order.
+            // Items of one time are ordered by source (TimelineItem.Rank), then by id. Guid.CompareTo is translated by each provider, so the keyset follows the database's own Guid order (on SQL Server not the byte order of the Guid in memory); the order is stable within one database, which is all a cursor needs.
             var (at, id) = (before.At, before.Id);
             activities = before.Rank == 0 ? activities.Where(a => a.At < at || (a.At == at && a.Id.CompareTo(id) < 0)) : activities.Where(a => a.At < at);
         }
@@ -319,7 +319,8 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
                 if (before is not null)
                 {
                     var (at, id, rank) = (before.At, before.Id, before.Rank);
-                    changes = rank == 0 ? changes.Where(c => c.At <= at) : changes.Where(c => c.At < at || (c.At == at && c.Id.CompareTo(id) < 0));
+                    // Rank thresholds (TimelineItem.Rank: activity 0, status 1, stage 2, signal 3): the cursor's source decides whether this source's items of the same time came before it on the page.
+                    changes = rank < 1 ? changes.Where(c => c.At <= at) : rank == 1 ? changes.Where(c => c.At < at || (c.At == at && c.Id.CompareTo(id) < 0)) : changes.Where(c => c.At < at);
                 }
 
                 foreach (var c in await changes.OrderByDescending(static c => c.At).ThenByDescending(static c => c.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false))
@@ -333,12 +334,35 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
                 if (before is not null)
                 {
                     var (at, id, rank) = (before.At, before.Id, before.Rank);
-                    changes = rank == 0 ? changes.Where(c => c.ChangedAt <= at) : changes.Where(c => c.ChangedAt < at || (c.ChangedAt == at && c.Id.CompareTo(id) < 0));
+                    // Same thresholds: a stage change is source 2.
+                    changes = rank < 2 ? changes.Where(c => c.ChangedAt <= at) : rank == 2 ? changes.Where(c => c.ChangedAt < at || (c.ChangedAt == at && c.Id.CompareTo(id) < 0)) : changes.Where(c => c.ChangedAt < at);
                 }
 
                 foreach (var c in await changes.OrderByDescending(static c => c.ChangedAt).ThenByDescending(static c => c.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false))
                 {
                     items.Add(new TimelineItem("opportunityStage", c.Id, c.ChangedAt, null, null, c.FromStageId?.ToString(), c.ToStageId.ToString(), c.LostReason, c.ChangedBy));
+                }
+            }
+
+            if (includeSignals && parts[0] is RecordKinds.Lead or RecordKinds.Person or RecordKinds.Company)
+            {
+                // A signal is a fact about the record (PRD S2); its data is never part of the timeline.
+                var signals = parts[0] switch
+                {
+                    RecordKinds.Lead => context.Set<Signal>().AsNoTracking().Where(s => s.LeadId == recordId),
+                    RecordKinds.Person => context.Set<Signal>().AsNoTracking().Where(s => s.PersonId == recordId),
+                    _ => context.Set<Signal>().AsNoTracking().Where(s => s.CompanyId == recordId),
+                };
+                if (before is not null)
+                {
+                    var (at, id, rank) = (before.At, before.Id, before.Rank);
+                    // Same thresholds: a signal is source 3, the last of a time.
+                    signals = rank < 3 ? signals.Where(s => s.OccurredAt <= at) : signals.Where(s => s.OccurredAt < at || (s.OccurredAt == at && s.Id.CompareTo(id) < 0));
+                }
+
+                foreach (var s in await signals.OrderByDescending(static s => s.OccurredAt).ThenByDescending(static s => s.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    items.Add(new TimelineItem("signal", s.Id, s.OccurredAt, s.Kind, null, null, null, null, s.RecordedBy));
                 }
             }
         }

@@ -23,7 +23,7 @@ namespace Eolent.Crm.Application;
 /// <summary>The position after which the next page starts: activities and timelines sort by time, newest first.</summary>
 /// <param name="At">The time of the last item.</param>
 /// <param name="Id">The id of the last item.</param>
-/// <param name="Rank">In a timeline the source of the last item (activity 0, status change 1, stage change 2): items of one time are ordered by source, then by the order the database gives within it, so a page boundary is exact on every provider.</param>
+/// <param name="Rank">In a timeline the source of the last item (activity 0, status change 1, stage change 2, signal 3): items of one time are ordered by source, then by the order the database gives within it, so a page boundary is exact on every provider.</param>
 public sealed record ActivityPosition(DateTimeOffset At, Guid Id, int Rank = 0);
 
 /// <summary>What a list of activities is narrowed by.</summary>
@@ -68,7 +68,7 @@ public sealed record NewActivity(
 public sealed record ActivityView(Activity Activity, IReadOnlyList<ActivityLink> Links, IReadOnlyList<ActivityAttendee> Attendees);
 
 /// <summary>One item of a timeline (PRD A5).</summary>
-/// <param name="Type"><c>activity</c>, <c>leadStatus</c> or <c>opportunityStage</c>.</param>
+/// <param name="Type"><c>activity</c>, <c>leadStatus</c>, <c>opportunityStage</c> or <c>signal</c>.</param>
 /// <param name="Id">The id of the activity or the change.</param>
 /// <param name="At">When it happened.</param>
 /// <param name="Kind">For an activity its kind.</param>
@@ -80,7 +80,7 @@ public sealed record ActivityView(Activity Activity, IReadOnlyList<ActivityLink>
 public sealed record TimelineItem(string Type, Guid Id, DateTimeOffset At, string? Kind, string? Subject, string? From, string? To, string? Reason, Guid? By)
 {
     /// <summary>The source of the item, for the order of items of one time.</summary>
-    public int Rank => Type switch { "activity" => 0, "leadStatus" => 1, _ => 2 };
+    public int Rank => Type switch { "activity" => 0, "leadStatus" => 1, "opportunityStage" => 2, _ => 3 };
 }
 
 /// <summary>A page of a timeline, newest first.</summary>
@@ -114,7 +114,7 @@ public interface IActivityStore
     Task<IReadOnlyList<Activity>> GetDueTasksAsync(DateTimeOffset now, int max, CancellationToken cancellationToken);
 
     /// <summary>Timeline items of one record before a position, newest first, at most <paramref name="limit"/>.</summary>
-    Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, bool includeSignals, CancellationToken cancellationToken);
 
     /// <summary>Starts tracking a new activity.</summary>
     void Add(Activity activity);
@@ -325,10 +325,10 @@ public sealed class ActivityService(
         await CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The timeline of one record, newest first, with cursor paging (PRD A5): activities, lead status changes and opportunity stage changes.</summary>
-    public async Task<TimelinePage> TimelineAsync(string recordKey, int limit, ActivityPosition? before, CancellationToken cancellationToken)
+    /// <summary>The timeline of one record, newest first, with cursor paging (PRD A5): activities, lead status changes, opportunity stage changes and, when <paramref name="includeSignals"/>, signals. Items of one time are ordered by <see cref="TimelineItem.Rank"/>.</summary>
+    public async Task<TimelinePage> TimelineAsync(string recordKey, int limit, ActivityPosition? before, CancellationToken cancellationToken, bool includeSignals = true)
     {
-        var items = await store.GetTimelineAsync(recordKey, before, limit + 1, cancellationToken).ConfigureAwait(false);
+        var items = await store.GetTimelineAsync(recordKey, before, limit + 1, includeSignals, cancellationToken).ConfigureAwait(false);
         return new TimelinePage([.. items.Take(limit)], items.Count > limit);
     }
 
@@ -658,4 +658,27 @@ public sealed class RemindersJob(ActivityService service, IActivityReminders rem
 
     /// <inheritdoc />
     public async Task RunAsync(Eolent.Kernel.Jobs.JobContext context, CancellationToken cancellationToken) => await service.RunRemindersAsync(reminders, MaxPerRun, cancellationToken).ConfigureAwait(false);
+}
+
+/// <summary>What the caller of a timeline may see (PRD A5, S2): the same rules for the HTTP route and the facade.</summary>
+/// <param name="Activities">Whether the caller may read activities at all (<c>Crm.Activities.Read</c>); false also when there is no caller.</param>
+/// <param name="Signals">Whether signals may appear (<c>Crm.Signals.Read</c>).</param>
+/// <param name="Mail">Whether the subject of logged mail may appear (<c>Crm.Email.Read</c>).</param>
+public sealed record TimelineAccess(bool Activities, bool Signals, bool Mail)
+{
+    /// <summary>Resolves the caller once and asks the permissions; with no caller nothing is allowed.</summary>
+    public static async Task<TimelineAccess> ForAsync(Eolent.Kernel.Authorization.ICallerAccessor callers, Eolent.Kernel.Authorization.IPermissionChecker permissions, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(callers);
+        ArgumentNullException.ThrowIfNull(permissions);
+        if (callers.Current is not { } caller)
+        {
+            return new TimelineAccess(false, false, false);
+        }
+
+        return new TimelineAccess(
+            await permissions.HasAsync(caller, "Crm.Activities.Read", cancellationToken).ConfigureAwait(false),
+            await permissions.HasAsync(caller, "Crm.Signals.Read", cancellationToken).ConfigureAwait(false),
+            await permissions.HasAsync(caller, "Crm.Email.Read", cancellationToken).ConfigureAwait(false));
+    }
 }

@@ -559,4 +559,40 @@ public abstract class CrmDataContract
 
         Assert.Equal(0, await score.ExpireAsync(2, CancellationToken.None));
     }
+
+    [Fact]
+    [Trait("requirement", "S2")]
+    public async Task A_timeline_with_signals_status_changes_and_activities_of_one_time_pages_exactly()
+    {
+        await using var host = NewHost(new FixedClock());
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var lead = await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("Eve Adams", "eve@example.test"), CancellationToken.None);
+        var signals = sp.GetRequiredService<SignalService>();
+        for (var i = 0; i < 4; i++)
+        {
+            await signals.RecordAsync(new NewSignal("first-deploy", "t" + i, LeadId: lead, OccurredAt: new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero)), CancellationToken.None);
+        }
+
+        await sp.GetRequiredService<ActivityService>().CreateAsync(new NewActivity("note", "A note", Links: [new LinkInput("lead", lead)]), CancellationToken.None);
+        await sp.GetRequiredService<LeadService>().SetStatusAsync((await sp.GetRequiredService<ILeadStore>().GetAsync(lead, CancellationToken.None))!, "working", null, CancellationToken.None);
+        var seen = new List<Guid>();
+        ActivityPosition? after = null;
+        while (true)
+        {
+            var page = await sp.GetRequiredService<ActivityService>().TimelineAsync("lead:" + lead, 2, after, CancellationToken.None);
+            seen.AddRange(page.Items.Select(static i => i.Id));
+            if (!page.HasMore)
+            {
+                break;
+            }
+
+            var last = page.Items[^1];
+            after = new ActivityPosition(last.At, last.Id, last.Rank);
+        }
+
+        Assert.Equal(seen.Count, seen.Distinct().Count());
+        Assert.Equal(7, seen.Count);
+    }
 }

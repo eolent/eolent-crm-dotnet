@@ -19,6 +19,7 @@ using Eolent.Kernel.Modules;
 using Eolent.Kernel.Tenants;
 using Eolent.Kernel.Testing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,7 +51,7 @@ public sealed class CrmHost : IAsyncDisposable
     private sealed class Tenants : ITenantDirectory
     {
         public Task<TenantInfo?> FindByIdAsync(Guid id, CancellationToken cancellationToken)
-            => Task.FromResult<TenantInfo?>(id == ConformanceFixture.TenantA ? new(id, "alpha", TenantStatus.Active) : null);
+            => Task.FromResult<TenantInfo?>(id == ConformanceFixture.TenantA ? new(id, "alpha", TenantStatus.Active) : id == ConformanceFixture.TenantB ? new(id, "beta", TenantStatus.Active) : null);
 
         public Task<TenantInfo?> FindBySlugAsync(string slug, CancellationToken cancellationToken) => Task.FromResult<TenantInfo?>(null);
     }
@@ -134,6 +135,7 @@ public sealed class CrmHost : IAsyncDisposable
         builder.Services.AddEolentAuthorization();
         var grants = new InMemoryGrantStore();
         grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Signals", "Crm.Signals.Record", "Crm.Signals.Read", "Crm.Rules", "Crm.Rules.Manage", "Crm.Erase", "Crm.Consent", "Crm.Consent.Read", "Crm.Consent.Manage", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
+        grants.Set(Ann, ConformanceFixture.TenantB, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Signals", "Crm.Signals.Record", "Crm.Signals.Read", "Crm.Rules", "Crm.Rules.Manage", "Crm.Erase", "Crm.Consent", "Crm.Consent.Read", "Crm.Consent.Manage", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
         grants.Set(Bob, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Email", "Crm.Email.Send");
         grants.Set(Carol, ConformanceFixture.TenantA, false);
         grants.Set(Dan, ConformanceFixture.TenantA, false, "Crm.Activities", "Crm.Activities.Read", "Crm.Email", "Crm.Email.Read");
@@ -162,6 +164,14 @@ public sealed class CrmHost : IAsyncDisposable
         _app.MapEolentCrm();
         _app.MapEolentCrmInboundMail(new NeutralInboundMailAdapter(), InboundUser);
         _app.MapEolentCrmUnsubscribe();
+        _app.MapPost("/test/crm/log", async (HttpContext context, Eolent.Crm.Contracts.ICrm crm) =>
+        {
+            var body = await context.Request.ReadFromJsonAsync<JsonElement>();
+            var id = await crm.LogActivityAsync(new Eolent.Crm.Contracts.CrmRecordRef(body.GetProperty("kind").GetString()!, body.GetProperty("id").GetGuid()), body.GetProperty("activityKind").GetString()!, body.GetProperty("subject").GetString()!, null, context.RequestAborted);
+            return Results.Json(new { id });
+        }).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped)).RequirePermission("Crm.Activities.Create");
+        _app.MapGet("/test/crm/timeline", async (string kind, Guid id, int limit, Eolent.Crm.Contracts.ICrm crm, HttpContext context)
+            => Results.Json(await crm.GetTimelineAsync(new Eolent.Crm.Contracts.CrmRecordRef(kind, id), limit, context.RequestAborted))).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped)).RequirePermission("Crm.Activities.Read");
         // Only the operations of this module are described: the other modules are hosted for their services, not their endpoints.
         _app.MapEolentOpenApi(options =>
         {
@@ -287,6 +297,14 @@ public sealed class CrmHost : IAsyncDisposable
     public Task<bool> ThreadKeyExistsAsync(string key) => InScopeAsync(sp => sp.GetRequiredService<IEmailStore>().ThreadKeyExistsAsync(key, CancellationToken.None));
 
     public Task<int> PurgeUnmatchedAsync() => InScopeAsync(sp => sp.GetRequiredService<MailReviewService>().PurgeAsync(100, CancellationToken.None));
+
+    /// <summary>A client of the other tenant, with the same rights as Ann has in the first.</summary>
+    public HttpClient ClientOfTenantB()
+    {
+        var client = _app.GetTestClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _issuer.Issue(new TestPrincipal("tenantB", Ann, ConformanceFixture.TenantB)));
+        return client;
+    }
 
     public HttpClient Client(Guid subject, Guid? onBehalfOf = null)
     {
