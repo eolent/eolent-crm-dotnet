@@ -87,5 +87,10 @@ public sealed class ErasureTests
         await host.ErasePartyAsync("person", person);
         var signal = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/signals?filter[record]=person:" + person))).GetProperty("items")[0];
         Assert.Equal(JsonValueKind.Null, signal.GetProperty("data").ValueKind);
+        var company = await host.CreateCompanyAsync("Acme", "12345678", "CZ");
+        await PostAsync(ann, "/api/v1/crm/signals", new { kind = "signed-up", externalId = "c1", companyId = company, data = new { plan = "free" } });
+        await host.ErasePartyAsync("company", company);
+        var cs = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/signals?filter[record]=company:" + company))).GetProperty("items")[0];
+        Assert.Equal(JsonValueKind.Null, cs.GetProperty("data").ValueKind);
     }
 }

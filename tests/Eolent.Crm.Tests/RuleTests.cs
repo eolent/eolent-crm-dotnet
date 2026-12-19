@@ -181,4 +181,34 @@ public sealed class RuleTests
         Assert.Contains("could not be evaluated", broken.GetProperty("disabledReason").GetString(), StringComparison.Ordinal);
         Assert.Equal(1, (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/signals?filter[record]=lead:" + lead))).GetProperty("items").GetArrayLength());
     }
+
+    [Fact]
+    [Trait("requirement", "RL7")]
+    public async Task An_assign_rule_that_cannot_be_read_is_switched_off_for_good_even_when_nothing_else_changes()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        await host.AddBrokenRuleAsync("assign", "{\"trigger\":\"leadCreated\",\"field\":\"gone\",\"equals\":\"x\"}", "{\"mode\":\"fixed\"}");
+        var robot = host.Client(CrmHost.Robot);
+        Assert.Equal(HttpStatusCode.Created, (await PostAsync(robot, "/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" })).Response.StatusCode);
+        var broken = Assert.Single((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/rules"))).GetProperty("items").EnumerateArray());
+        Assert.False(broken.GetProperty("enabled").GetBoolean());
+        Assert.NotEqual(JsonValueKind.Null, broken.GetProperty("disabledReason").ValueKind);
+    }
+
+    [Fact]
+    [Trait("requirement", "RL3")]
+    public async Task Points_of_every_step_of_a_chain_end_up_in_the_score()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        await RuleAsync(ann, new { kind = "score", name = "Deployed", condition = new { trigger = "signal", signalKind = "first-deploy" }, action = new { points = 5 } });
+        await RuleAsync(ann, new { kind = "stage", name = "Working on deploy", condition = new { trigger = "signal", signalKind = "first-deploy" }, action = new { toStatus = "working" } });
+        await RuleAsync(ann, new { kind = "score", name = "Working", condition = new { trigger = "statusChanged", toStatus = "working" }, action = new { points = 2 } });
+        var lead = await LeadAsync(ann, "eve@example.test");
+        await SignalAsync(ann, lead, "first-deploy", "d1");
+        var shown = await ReadLeadAsync(ann, lead);
+        Assert.Equal("working", shown.GetProperty("status").GetString());
+        Assert.Equal(7, shown.GetProperty("score").GetInt32());
+    }
 }
