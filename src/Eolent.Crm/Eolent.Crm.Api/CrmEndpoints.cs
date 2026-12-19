@@ -37,7 +37,8 @@ public sealed record LeadResponse(
     Guid? ConvertedPersonId = null,
     Guid? ConvertedCompanyId = null,
     Guid? ConvertedOpportunityId = null,
-    DateTimeOffset? ConvertedAt = null);
+    DateTimeOffset? ConvertedAt = null,
+    int Score = 0);
 
 /// <summary>The envelope of a list of leads (spec/api-conventions.md section 5).</summary>
 public sealed record LeadListResponse(IReadOnlyList<LeadResponse> Items, string? NextCursor, int? TotalCount = null);
@@ -149,11 +150,13 @@ public static class CrmEndpoints
         OpportunityEndpoints.Map(endpoints);
         ActivityEndpoints.Map(endpoints);
         SignalEndpoints.Map(endpoints);
+        RuleEndpoints.Map(endpoints);
+        ConsentEndpoints.Map(endpoints);
         EmailEndpoints.Map(endpoints);
         return endpoints;
     }
 
-    private static LeadResponse Show(Lead l) => new(l.Id, l.Name, l.Email, l.Phone, l.Company, l.Country, l.Language, l.Source, l.Note, l.OwnerId, l.Status, l.DisqualifyReason, l.Version, l.CreatedAt, l.UpdatedAt, l.ConvertedPersonId, l.ConvertedCompanyId, l.ConvertedOpportunityId, l.ConvertedAt);
+    private static LeadResponse Show(Lead l) => new(l.Id, l.Name, l.Email, l.Phone, l.Company, l.Country, l.Language, l.Source, l.Note, l.OwnerId, l.Status, l.DisqualifyReason, l.Version, l.CreatedAt, l.UpdatedAt, l.ConvertedPersonId, l.ConvertedCompanyId, l.ConvertedOpportunityId, l.ConvertedAt, l.Score);
 
     private static OptionResponse Show(OptionValue o) => new(o.Id, o.Kind, o.Code, OptionService.NamesOf(o), o.Position, o.Active, o.Version);
 

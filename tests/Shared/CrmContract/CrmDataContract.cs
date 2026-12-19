@@ -107,6 +107,13 @@ public abstract class CrmDataContract
         Assert.NotEqual(Guid.Empty, results[0]);
     }
 
+    private sealed class MutableClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
     private sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
@@ -373,5 +380,81 @@ public abstract class CrmDataContract
         var next = await signals.ListAsync(new SignalFilter(null, RecordKinds.Lead, leadId), 2, new ActivityPosition(page.Items[^1].OccurredAt, page.Items[^1].Id), CancellationToken.None);
         Assert.Equal(2, next.Items.Count);
         Assert.Equal(4, page.Items.Concat(next.Items).Select(static s => s.Id).Distinct().Count());
+    }
+
+    [Fact]
+    [Trait("requirement", "RL3")]
+    public async Task A_score_adds_points_once_per_trigger_and_decayed_points_stop_counting()
+    {
+        var clock = new MutableClock();
+        await using var host = NewHost(clock);
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var rule = await sp.GetRequiredService<RuleService>().CreateAsync(new NewRule("score", "Deployed", Condition: System.Text.Json.JsonDocument.Parse("{\"trigger\":\"signal\",\"signalKind\":\"first-deploy\"}").RootElement, Action: System.Text.Json.JsonDocument.Parse("{\"points\":7,\"decayDays\":1}").RootElement), CancellationToken.None);
+        var leadId = await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("Eve Adams", "eve@example.test"), CancellationToken.None);
+        var signals = sp.GetRequiredService<SignalService>();
+        await signals.RecordAsync(new NewSignal("first-deploy", "d1", LeadId: leadId), CancellationToken.None);
+        await signals.RecordAsync(new NewSignal("first-deploy", "d1", LeadId: leadId), CancellationToken.None);
+        var score = sp.GetRequiredService<ScoreService>();
+        Assert.Equal(7, (await score.GetAsync(leadId, CancellationToken.None)).Score);
+        Assert.Equal(rule.Id, Assert.Single((await score.GetAsync(leadId, CancellationToken.None)).Entries).RuleId);
+        clock.Now = clock.Now.AddDays(2);
+        Assert.Equal(1, await score.ExpireAsync(10, CancellationToken.None));
+        Assert.Equal(0, (await score.GetAsync(leadId, CancellationToken.None)).Score);
+        Assert.Equal(0, await score.ExpireAsync(10, CancellationToken.None));
+    }
+
+    [Fact]
+    [Trait("requirement", "C3")]
+    public async Task A_message_that_is_not_one_to_one_needs_a_consent_in_force_and_no_suppression_and_an_address_is_suppressed_once()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var consent = scope.ServiceProvider.GetRequiredService<ConsentService>();
+        Assert.Equal("noConsent", (await consent.CanSendBulkAsync("eve@example.test", "newsletter", CancellationToken.None)).Reason);
+        await consent.RecordAsync(new NewConsent("eve@example.test", "newsletter"), CancellationToken.None);
+        Assert.True((await consent.CanSendBulkAsync("EVE@example.test", "newsletter", CancellationToken.None)).Allowed);
+        Assert.Equal("noConsent", (await consent.CanSendBulkAsync("eve@example.test", "sales", CancellationToken.None)).Reason);
+        var first = await consent.SuppressAsync("eve@example.test", "complained", CancellationToken.None);
+        var second = await consent.SuppressAsync("eve@example.test", "manual", CancellationToken.None);
+        Assert.True(first.Created);
+        Assert.False(second.Created);
+        Assert.Equal(first.Suppression.Id, second.Suppression.Id);
+        Assert.Equal("suppressed", (await consent.CanSendBulkAsync("eve@example.test", "newsletter", CancellationToken.None)).Reason);
+        await consent.UnsubscribeAsync("eve@example.test", CancellationToken.None);
+        Assert.Single((await consent.ListSuppressionsAsync(null, 10, null, CancellationToken.None)).Items);
+    }
+
+    [Fact]
+    [Trait("requirement", "RL3")]
+    public async Task The_expiry_run_works_through_a_backlog_in_batches_and_never_looks_at_a_settled_lead_again()
+    {
+        var clock = new MutableClock();
+        await using var host = NewHost(clock);
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        await sp.GetRequiredService<RuleService>().CreateAsync(new NewRule("score", "Deployed", Condition: System.Text.Json.JsonDocument.Parse("{\"trigger\":\"signal\",\"signalKind\":\"first-deploy\"}").RootElement, Action: System.Text.Json.JsonDocument.Parse("{\"points\":7,\"decayDays\":1}").RootElement), CancellationToken.None);
+        var signals = sp.GetRequiredService<SignalService>();
+        var leadIds = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            var id = await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("Eve Adams", "eve" + i + "@example.test"), CancellationToken.None);
+            leadIds.Add(id);
+            await signals.RecordAsync(new NewSignal("first-deploy", "d" + i, LeadId: id), CancellationToken.None);
+        }
+
+        clock.Now = clock.Now.AddDays(30);
+        var score = sp.GetRequiredService<ScoreService>();
+        await score.ExpireAsync(2, CancellationToken.None);
+        await score.ExpireAsync(2, CancellationToken.None);
+        foreach (var id in leadIds)
+        {
+            Assert.Equal(0, (await score.GetAsync(id, CancellationToken.None)).Score);
+        }
+
+        Assert.Equal(0, await score.ExpireAsync(2, CancellationToken.None));
     }
 }

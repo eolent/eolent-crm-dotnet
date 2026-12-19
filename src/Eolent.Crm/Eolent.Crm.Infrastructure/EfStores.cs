@@ -556,3 +556,127 @@ public sealed class EfSignalStore(EolentDbContext context) : ISignalStore
     /// <inheritdoc />
     public void Add(Signal signal) => context.Set<Signal>().Add(signal);
 }
+
+/// <summary>The rule, score and assignment tables on the kernel's data context (PRD RL1 to RL5).</summary>
+public sealed class EfRuleStore(EolentDbContext context) : IRuleStore
+{
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Rule>> GetRulesAsync(bool enabledOnly, CancellationToken cancellationToken)
+    {
+        var rules = context.Set<Rule>().AsQueryable();
+        if (enabledOnly)
+        {
+            rules = rules.Where(static r => r.Enabled);
+        }
+
+        return await rules.OrderBy(static r => r.SortOrder).ThenBy(static r => r.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task<Rule?> FindAsync(Guid id, CancellationToken cancellationToken) => context.Set<Rule>().SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<bool> NameTakenAsync(string name, Guid? except, CancellationToken cancellationToken) => context.Set<Rule>().AnyAsync(r => r.Name == name && r.Id != except, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<int> CountRulesAsync(CancellationToken cancellationToken) => context.Set<Rule>().CountAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public Task<bool> FiringExistsAsync(Guid ruleId, string triggerKey, string targetKey, CancellationToken cancellationToken)
+        => context.Set<RuleFiring>().AnyAsync(f => f.RuleId == ruleId && f.TriggerKey == triggerKey && f.TargetKey == targetKey, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<bool> EntryExistsAsync(Guid ruleId, string triggerKey, string targetKey, CancellationToken cancellationToken)
+        => context.Set<ScoreEntry>().AnyAsync(e => e.RuleId == ruleId && e.TriggerKey == triggerKey && e.TargetKey == targetKey, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ScoreEntry>> GetEntriesAsync(string targetKey, CancellationToken cancellationToken)
+        => await context.Set<ScoreEntry>().AsNoTracking().Where(e => e.TargetKey == targetKey).OrderByDescending(static e => e.CreatedAt).ThenByDescending(static e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<int> SumLiveAsync(string targetKey, DateTimeOffset now, CancellationToken cancellationToken)
+        => (await context.Set<ScoreEntry>().AsNoTracking().Where(e => e.TargetKey == targetKey && (e.ExpiresAt == null || e.ExpiresAt > now)).Select(static e => e.Points).ToListAsync(cancellationToken).ConfigureAwait(false)).Sum();
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Guid>> GetLeadsWithExpiredEntriesAsync(DateTimeOffset now, int max, CancellationToken cancellationToken)
+        => await context.Set<ScoreEntry>().AsNoTracking().Where(e => e.LeadId != null && e.ExpiresAt != null && e.ExpiresAt <= now && e.ExpiryAppliedAt == null)
+            .GroupBy(static e => e.LeadId!.Value).OrderBy(static g => g.Min(static e => e.ExpiresAt)).ThenBy(static g => g.Key).Select(static g => g.Key).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ScoreEntry>> GetUnappliedExpiredAsync(Guid leadId, DateTimeOffset now, CancellationToken cancellationToken)
+        => await context.Set<ScoreEntry>().Where(e => e.LeadId == leadId && e.ExpiresAt != null && e.ExpiresAt <= now && e.ExpiryAppliedAt == null).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public Task<AssignmentCursor?> FindCursorAsync(Guid ruleId, CancellationToken cancellationToken) => context.Set<AssignmentCursor>().SingleOrDefaultAsync(c => c.RuleId == ruleId, cancellationToken);
+
+    /// <inheritdoc />
+    public void Add(Rule rule) => context.Set<Rule>().Add(rule);
+
+    /// <inheritdoc />
+    public void Add(RuleFiring firing) => context.Set<RuleFiring>().Add(firing);
+
+    /// <inheritdoc />
+    public void Add(ScoreEntry entry) => context.Set<ScoreEntry>().Add(entry);
+
+    /// <inheritdoc />
+    public void Add(AssignmentCursor cursor) => context.Set<AssignmentCursor>().Add(cursor);
+}
+
+/// <summary>The consent and suppression tables on the kernel's data context (PRD C1, C2).</summary>
+public sealed class EfConsentStore(EolentDbContext context) : IConsentStore
+{
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ConsentRecord>> GetConsentAsync(string addressKey, CancellationToken cancellationToken)
+        => await context.Set<ConsentRecord>().AsNoTracking().Where(r => r.AddressKey == addressKey).OrderByDescending(static r => r.GivenAt).ThenByDescending(static r => r.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ConsentRecord>> GetInForceAsync(string addressKey, string? purpose, CancellationToken cancellationToken)
+    {
+        var records = context.Set<ConsentRecord>().Where(r => r.AddressKey == addressKey && r.WithdrawnAt == null);
+        if (purpose is not null)
+        {
+            records = records.Where(r => r.Purpose == purpose);
+        }
+
+        return await records.ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task<bool> HasInForceAsync(string addressKey, string purpose, CancellationToken cancellationToken)
+        => context.Set<ConsentRecord>().AnyAsync(r => r.AddressKey == addressKey && r.Purpose == purpose && r.WithdrawnAt == null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<Suppression?> FindSuppressionAsync(string addressKey, CancellationToken cancellationToken) => context.Set<Suppression>().SingleOrDefaultAsync(s => s.AddressKey == addressKey, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<Suppression?> GetSuppressionAsync(Guid id, CancellationToken cancellationToken) => context.Set<Suppression>().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<SuppressionPage> ListSuppressionsAsync(string? addressKey, int limit, ActivityPosition? after, CancellationToken cancellationToken)
+    {
+        var items = context.Set<Suppression>().AsNoTracking();
+        if (addressKey is not null)
+        {
+            items = items.Where(s => s.AddressKey == addressKey);
+        }
+
+        if (after is not null)
+        {
+            var (at, id) = (after.At, after.Id);
+            items = items.Where(s => s.AddedAt < at || (s.AddedAt == at && s.Id.CompareTo(id) < 0));
+        }
+
+        var page = await items.OrderByDescending(static s => s.AddedAt).ThenByDescending(static s => s.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new SuppressionPage(page.Take(limit).ToList(), page.Count > limit);
+    }
+
+    /// <inheritdoc />
+    public void Add(ConsentRecord record) => context.Set<ConsentRecord>().Add(record);
+
+    /// <inheritdoc />
+    public void Add(Suppression suppression) => context.Set<Suppression>().Add(suppression);
+
+    /// <inheritdoc />
+    public void Remove(Suppression suppression) => context.Set<Suppression>().Remove(suppression);
+}
+

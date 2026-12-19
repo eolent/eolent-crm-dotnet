@@ -252,6 +252,20 @@
       "name": "Crm.Mail.Retention.Run",
       "displayName": "Start the retention run",
       "parent": "Crm.Mail.Retention"
+    },
+    {
+      "name": "Crm.Scores",
+      "displayName": "Scores"
+    },
+    {
+      "name": "Crm.Scores.Expire",
+      "displayName": "Expiry of decayed points",
+      "parent": "Crm.Scores"
+    },
+    {
+      "name": "Crm.Scores.Expire.Run",
+      "displayName": "Start the score expiry run",
+      "parent": "Crm.Scores.Expire"
     }
   ],
   "settings": [
@@ -349,6 +363,30 @@
       "description": "A fact the customer's product recorded about a lead, person or company; written once.",
       "tenancy": "tenantScoped",
       "auditing": false
+    },
+    {
+      "name": "Rule",
+      "description": "A rule a tenant administrator keeps: scoring, assignment or stage.",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    },
+    {
+      "name": "ScoreEntry",
+      "description": "Points a rule added to a lead or party; written once.",
+      "tenancy": "tenantScoped",
+      "auditing": false
+    },
+    {
+      "name": "ConsentRecord",
+      "description": "Consent or another lawful basis for an address and purpose.",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    },
+    {
+      "name": "Suppression",
+      "description": "An address that must not receive messages that are not one-to-one.",
+      "tenancy": "tenantScoped",
+      "auditing": true
     }
   ],
   "events": [
@@ -375,6 +413,12 @@
       "direction": "publishes",
       "entity": "Lead",
       "description": "A lead was converted; the data carries the ids of the person, company and opportunity."
+    },
+    {
+      "name": "crm.lead.assigned",
+      "direction": "publishes",
+      "entity": "Lead",
+      "description": "A rule or a module gave a lead an owner."
     },
     {
       "name": "crm.signal.recorded",
@@ -463,6 +507,22 @@
       },
       "missedRuns": "runOnce",
       "runPermission": "Crm.Mail.Retention.Run"
+    },
+    {
+      "name": "Crm.Scores.Expire.Run",
+      "displayName": "Recompute scores whose points decayed",
+      "schedule": {
+        "cron": "41 3 * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT10M",
+      "retry": {
+        "maxAttempts": 3,
+        "backoff": "PT1M"
+      },
+      "missedRuns": "runOnce",
+      "runPermission": "Crm.Scores.Expire.Run"
     }
   ],
   "errors": [
@@ -617,6 +677,11 @@
       "code": "Crm.Signals.UnknownSubject",
       "status": 422,
       "description": "The signal is about an address that matches no lead or person, and the tenant setting Crm.Signals.CreateLeadForUnknown is off."
+    },
+    {
+      "code": "Crm.Rules.NameTaken",
+      "status": 409,
+      "description": "Another rule has this name."
     }
   ],
   "operations": [
@@ -682,6 +747,33 @@
       "permission": "Crm.Activities.Update",
       "tenancy": "tenantScoped",
       "entity": "Activity"
+    },
+    {
+      "operationId": "crmConsentList",
+      "method": "GET",
+      "path": "/api/v1/crm/consent",
+      "description": "The consent records of one address, newest first: the query parameter address is required.",
+      "permission": "Crm.Consent.Read",
+      "tenancy": "tenantScoped",
+      "entity": "ConsentRecord"
+    },
+    {
+      "operationId": "crmConsentRecord",
+      "method": "POST",
+      "path": "/api/v1/crm/consent",
+      "description": "Record that an address consented, or that another lawful basis applies, for a purpose (newsletter, product-updates, sales or any lower-case name) with the time and where it came from. A record is never edited: a withdrawal marks it and a new consent is a new record.",
+      "permission": "Crm.Consent.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "ConsentRecord"
+    },
+    {
+      "operationId": "crmConsentWithdraw",
+      "method": "POST",
+      "path": "/api/v1/crm/consent/actions/withdraw",
+      "description": "Withdraw what is in force for an address, for one purpose or (with no purpose) all of them.",
+      "permission": "Crm.Consent.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "ConsentRecord"
     },
     {
       "operationId": "crmEmailTemplatesList",
@@ -796,6 +888,15 @@
       "method": "GET",
       "path": "/api/v1/crm/leads/{leadId}/history",
       "description": "The status changes of a lead, oldest first.",
+      "permission": "Crm.Leads.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
+      "operationId": "crmLeadsScore",
+      "method": "GET",
+      "path": "/api/v1/crm/leads/{leadId}/score",
+      "description": "The score of a lead and the entries that make it up: the rule and trigger of each, so the question why a lead has this score has an answer.",
       "permission": "Crm.Leads.Read",
       "tenancy": "tenantScoped",
       "entity": "Lead"
@@ -980,6 +1081,42 @@
       "entity": "Pipeline"
     },
     {
+      "operationId": "crmRulesList",
+      "method": "GET",
+      "path": "/api/v1/crm/rules",
+      "description": "The tenant's rules in the order they are evaluated.",
+      "permission": "Crm.Rules.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Rule"
+    },
+    {
+      "operationId": "crmRulesCreate",
+      "method": "POST",
+      "path": "/api/v1/crm/rules",
+      "description": "Create a rule: kind score, assign or stage (nurture follows with consent), a name, an order, a condition {trigger: leadCreated|statusChanged|signal, signalKind?, toStatus?, field? with one of equals, in, hasValue} and an action by kind: score {points, decayDays?}, assign {mode: fixed|roundRobin|byField, userId|role|field+map}, stage {toStatus, allowBackward?}. A rule fires at most once per target and trigger; the actions of rules trigger further rules to a depth of three.",
+      "permission": "Crm.Rules.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Rule"
+    },
+    {
+      "operationId": "crmRulesGet",
+      "method": "GET",
+      "path": "/api/v1/crm/rules/{ruleId}",
+      "description": "One rule; disabledReason says why the module switched a rule off when it could not be evaluated.",
+      "permission": "Crm.Rules.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Rule"
+    },
+    {
+      "operationId": "crmRulesUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/crm/rules/{ruleId}",
+      "description": "Change a rule or switch it on or off (every property is optional; the kind never changes). Switching on clears disabledReason.",
+      "permission": "Crm.Rules.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Rule"
+    },
+    {
       "operationId": "crmSignalsList",
       "method": "GET",
       "path": "/api/v1/crm/signals",
@@ -1005,6 +1142,33 @@
       "permission": "Crm.Signals.Read",
       "tenancy": "tenantScoped",
       "entity": "Signal"
+    },
+    {
+      "operationId": "crmSuppressionsList",
+      "method": "GET",
+      "path": "/api/v1/crm/suppressions",
+      "description": "The addresses that must not receive messages that are not one-to-one, newest first; filter[address] looks one up (the composer uses it to warn before a one-to-one message).",
+      "permission": "Crm.Consent.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Suppression"
+    },
+    {
+      "operationId": "crmSuppressionsAdd",
+      "method": "POST",
+      "path": "/api/v1/crm/suppressions",
+      "description": "Add an address to the suppression list with a reason (unsubscribed, bounced, complained or manual); audited. An address that is there already answers 200 with its first entry.",
+      "permission": "Crm.Email.Send",
+      "tenancy": "tenantScoped",
+      "entity": "Suppression"
+    },
+    {
+      "operationId": "crmSuppressionsRemove",
+      "method": "DELETE",
+      "path": "/api/v1/crm/suppressions/{suppressionId}",
+      "description": "Remove an address from the suppression list; needs Crm.Consent.Manage; audited.",
+      "permission": "Crm.Consent.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Suppression"
     },
     {
       "operationId": "crmTimelineList",

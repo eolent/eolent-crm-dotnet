@@ -133,6 +133,10 @@ public sealed class Lead : ITenantScoped, IVersioned
     /// <summary>When the conversion finished; set with the status <c>converted</c>.</summary>
     public DateTimeOffset? ConvertedAt { get; set; }
 
+    /// <summary>The sum of the live score entries, kept in step by the rules (PRD P5, RL3); 0 without any.</summary>
+    [AuditIgnore]
+    public int Score { get; set; }
+
     /// <summary>The concurrency token and the version the API shows; the data layer sets it on every change.</summary>
     [AuditIgnore]
     public string Version { get; set; } = string.Empty;
@@ -166,6 +170,12 @@ public sealed class LeadStatusChange : ITenantScoped
     /// <summary>When it happened.</summary>
     public DateTimeOffset At { get; set; }
 
-    /// <summary>Who made the change: a user or a service, or null for a change by the system.</summary>
+    /// <summary>Who made the change: a user or a service, or null for a change by the system or a rule.</summary>
     public Guid? By { get; set; }
+
+    /// <summary>The rule that made the change, or null (PRD RL5).</summary>
+    public Guid? RuleId { get; set; }
+
+    /// <summary>The signal that fired that rule, or null.</summary>
+    public Guid? SignalId { get; set; }
 }
