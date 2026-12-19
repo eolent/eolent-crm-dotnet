@@ -1,6 +1,6 @@
 using System;
-using System.Net;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -37,6 +37,14 @@ public sealed class ContractsTests
         Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"/test/crm/timeline?kind=nope&id={lead}&limit=10")).StatusCode);
         var viaHttp = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/timeline?filter[record]=lead:" + lead))).GetProperty("items");
         Assert.Contains(viaHttp.EnumerateArray(), static i => i.GetProperty("type").GetString() == "signal");
+
+        // Only the kinds of records with an id are logged on, and a caller without Crm.Signals.Read gets no signals, on the facade as on HTTP.
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/test/crm/log", new { kind = "external", id = lead, activityKind = "note", subject = "x" })).Response.StatusCode);
+        var dan = host.Client(CrmHost.Dan);
+        Assert.DoesNotContain("\"type\":\"signal\"", await (await dan.GetAsync($"/test/crm/timeline?kind=lead&id={lead}&limit=10")).Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            (await CrmHost.ReadAsync(await dan.GetAsync("/api/v1/crm/timeline?filter[record]=lead:" + lead))).GetProperty("items").EnumerateArray(),
+            static i => i.GetProperty("type").GetString() == "signal");
     }
 
     [Fact]
@@ -103,6 +111,8 @@ public sealed class ContractsTests
         }
 
         var first = await Once("/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" });
+        var replay = await Once("/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" });
+        Assert.Equal(first, replay);
         key = Guid.NewGuid().ToString();
         var second = await Once("/api/v1/crm/activities", new { kind = "note", subject = "Once", ownerId = CrmHost.Ann, links = new[] { new { kind = "lead", recordId = first.Id } } });
         var again = await Once("/api/v1/crm/activities", new { kind = "note", subject = "Once", ownerId = CrmHost.Ann, links = new[] { new { kind = "lead", recordId = first.Id } } });
@@ -111,6 +121,11 @@ public sealed class ContractsTests
         key = Guid.NewGuid().ToString();
         var signal = await Once("/api/v1/crm/signals", new { kind = "signed-up", externalId = "i1", leadId = first.Id });
         Assert.Equal(signal.Id, (await Once("/api/v1/crm/signals", new { kind = "signed-up", externalId = "i1", leadId = first.Id })).Id);
+        // The same key with another body is not the same request: the key, not the signal's own externalId, decides, so it is refused and no second signal appears.
+        using var other = new HttpRequestMessage(HttpMethod.Post, "/api/v1/crm/signals") { Content = CrmHost.Json(new { kind = "signed-up", externalId = "i2", leadId = first.Id }) };
+        other.Headers.Add("Idempotency-Key", key);
+        Assert.True((int)(await ann.SendAsync(other)).StatusCode is >= 400 and < 500);
+        Assert.Single((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/signals"))).GetProperty("items").EnumerateArray());
         Assert.Single((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/leads"))).GetProperty("items").EnumerateArray());
     }
 

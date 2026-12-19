@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -51,6 +52,20 @@ public sealed class CaptureService(LeadService leads, ILeadStore leadStore, Acti
             {
                 throw new EolentValidationException([ValidationItem.Invalid("/consent")]);
             }
+
+            // A bad consent is refused before the lead is written, so a failed call leaves nothing behind.
+            ConsentService.Validate(new NewConsent(request.Email, purpose, basis, null, "capture"));
+        }
+
+        // The consent is written first: whenever a lead or note exists the consent does too, and a retry of a failed call
+        // finds it in force and does not add a second one. Consent belongs to the address, not to the lead.
+        if (purpose is not null)
+        {
+            var inForce = (await consent.ListAsync(request.Email, cancellationToken).ConfigureAwait(false)).Any(r => r.Purpose == purpose && r.WithdrawnAt is null);
+            if (!inForce)
+            {
+                await consent.RecordAsync(new NewConsent(request.Email, purpose, basis, null, "capture"), cancellationToken).ConfigureAwait(false);
+            }
         }
 
         Guid leadId;
@@ -69,11 +84,6 @@ public sealed class CaptureService(LeadService leads, ILeadStore leadStore, Acti
             {
                 await activities.CreateAsync(new NewActivity("note", "Submitted again", request.Note, OwnerId: owner, Links: [new LinkInput(Eolent.Crm.Domain.RecordKinds.Lead, leadId)]), cancellationToken).ConfigureAwait(false);
             }
-        }
-
-        if (purpose is not null)
-        {
-            await consent.RecordAsync(new NewConsent(request.Email, purpose, basis, null, "capture"), cancellationToken).ConfigureAwait(false);
         }
 
         return new CaptureResult(leadId, created);

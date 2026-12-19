@@ -318,7 +318,7 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, bool includeSignals, CancellationToken cancellationToken)
     {
         var items = new List<TimelineItem>();
         var activities = context.Set<ActivityLink>().AsNoTracking().Where(l => l.RecordKey == recordKey).Join(context.Set<Activity>().AsNoTracking(), static l => l.ActivityId, static a => a.Id, static (_, a) => a);
@@ -366,7 +366,7 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
                 }
             }
 
-            if (parts[0] is RecordKinds.Lead or RecordKinds.Person or RecordKinds.Company)
+            if (includeSignals && parts[0] is RecordKinds.Lead or RecordKinds.Person or RecordKinds.Company)
             {
                 // A signal is a fact about the record (PRD S2); its data is never part of the timeline.
                 var signals = parts[0] switch
@@ -631,8 +631,11 @@ public sealed class EfRuleStore(EolentDbContext context) : IRuleStore
         => context.Set<NurtureStep>().AnyAsync(s => s.RuleId == ruleId && s.TargetKey == targetKey, cancellationToken);
 
     /// <inheritdoc />
+    public Task<NurtureStep?> FindNurtureStepAsync(Guid id, CancellationToken cancellationToken) => context.Set<NurtureStep>().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<NurtureStep>> GetDueNurtureAsync(DateTimeOffset now, int max, CancellationToken cancellationToken)
-        => await context.Set<NurtureStep>().Where(s => s.State == NurtureStates.Pending && s.DueAt <= now).OrderBy(static s => s.DueAt).ThenBy(static s => s.Id).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
+        => await context.Set<NurtureStep>().AsNoTracking().Where(s => s.State == NurtureStates.Pending && s.DueAt <= now).OrderBy(static s => s.DueAt).ThenBy(static s => s.Id).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
     public void Add(NurtureStep nurtureStep) => context.Set<NurtureStep>().Add(nurtureStep);

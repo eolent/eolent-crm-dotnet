@@ -51,20 +51,32 @@ public sealed class NurtureService(
     IOutbox outbox,
     IAuditTrail audit,
     IIdGenerator ids,
-    TimeProvider time)
+    TimeProvider time,
+    Microsoft.Extensions.Logging.ILogger<NurtureService> log)
 {
     private const string Module = "crm";
+
+    private static readonly Action<Microsoft.Extensions.Logging.ILogger, Guid, Exception?> StepFailed = Microsoft.Extensions.Logging.LoggerMessage.Define<Guid>(Microsoft.Extensions.Logging.LogLevel.Warning, new Microsoft.Extensions.Logging.EventId(1, "NurtureStepFailed"), "The nurture step {Step} failed and stays pending.");
 
     /// <summary>Handles the steps that are due, at most <paramref name="max"/>; returns how many were sent.</summary>
     public async Task<int> RunDueAsync(int max, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         var sent = 0;
-        foreach (var step in await rules.GetDueNurtureAsync(now, max, cancellationToken).ConfigureAwait(false))
+        foreach (var due in await rules.GetDueNurtureAsync(now, max, cancellationToken).ConfigureAwait(false))
         {
-            if (await HandleAsync(step, now, cancellationToken).ConfigureAwait(false))
+            var id = due.Id;
+            try
             {
-                sent++;
+                // Each step runs alone, serialisable and from a clean change tracker: two overlapping runs cannot both send it (the second finds it done), and one step that fails leaves the others alone.
+                if (await CrmTransactions.RunAsync(unit, async token => await rules.FindNurtureStepAsync(id, token).ConfigureAwait(false) is { State: NurtureStates.Pending } step && await HandleAsync(step, now, token).ConfigureAwait(false), cancellationToken).ConfigureAwait(false))
+                {
+                    sent++;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                StepFailed(log, id, ex);
             }
         }
 
@@ -151,7 +163,7 @@ public sealed class NurtureService(
         var activityId = ids.NewId();
         var logicalId = string.Create(CultureInfo.InvariantCulture, $"crm-out-{messageId:N}");
         var html = "<p>" + WebUtility.HtmlEncode(text).Replace("\n\n", "</p><p>", StringComparison.Ordinal).Replace("\n", "<br>", StringComparison.Ordinal) + "</p>";
-        if (await mail.QueueAsync(new MailMessage(string.Create(CultureInfo.InvariantCulture, $"crm:email:{messageId:N}"), [to], subject, text, html), cancellationToken).ConfigureAwait(false) == MailQueueResult.NotAvailable)
+        if (await mail.QueueAsync(new MailMessage(string.Create(CultureInfo.InvariantCulture, $"crm:nurture:{step.Id:N}"), [to], subject, text, html), cancellationToken).ConfigureAwait(false) == MailQueueResult.NotAvailable)
         {
             // Mail is not set up: the step stays pending and is tried again at the next run.
             return false;
