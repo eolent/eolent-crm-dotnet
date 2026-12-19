@@ -28,6 +28,8 @@ public sealed class CrmModule : EolentModule
         services.TryAddScoped<ILeadStore, EfLeadStore>();
         services.TryAddScoped<LeadService>();
         services.TryAddScoped<LeadConversionService>();
+        services.TryAddScoped<ISignalStore, EfSignalStore>();
+        services.TryAddScoped<SignalService>();
         services.TryAddScoped<IPipelineStore, EfPipelineStore>();
         services.TryAddScoped<PipelineService>();
         services.TryAddScoped<IOpportunityStore, EfOpportunityStore>();
@@ -45,6 +47,6 @@ public sealed class CrmModule : EolentModule
         services.AddEolentJob<RemindersJob>(RemindersJob.Name);
 
         // Other modules use this one only through its Contracts project (ADR 0009).
-        services.TryAddScoped<ICrm>(static provider => provider.GetRequiredService<LeadService>());
+        services.TryAddScoped<ICrm, CrmFacade>();
     }
 }

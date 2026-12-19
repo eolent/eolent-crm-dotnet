@@ -80,6 +80,9 @@ public static class CrmEvents
     /// <summary>A lead was converted to a person, and maybe a company and an opportunity (ids only).</summary>
     public const string LeadConverted = "crm.lead.converted";
 
+    /// <summary>A signal was recorded (ids and the kind only, never its data).</summary>
+    public const string SignalRecorded = "crm.signal.recorded";
+
     /// <summary>An opportunity was created.</summary>
     public const string OpportunityCreated = "crm.opportunity.created";
 
@@ -115,7 +118,7 @@ public sealed class LeadService(
     IOutbox outbox,
     IAuditTrail audit,
     IIdGenerator ids,
-    TimeProvider time) : ICrm
+    TimeProvider time)
 {
     /// <summary>The names a lead patch may carry.</summary>
     public static IReadOnlyList<string> PatchNames { get; } = ["name", "email", "phone", "companyName", "country", "language", "source", "note", "ownerId"];
@@ -123,7 +126,7 @@ public sealed class LeadService(
     private const string Module = "crm";
     private const string Entity = "Lead";
 
-    /// <inheritdoc />
+    /// <summary>Creates a lead and returns its id (<see cref="ICrm.CreateLeadAsync"/>).</summary>
     public async Task<Guid> CreateLeadAsync(NewLead lead, CancellationToken cancellationToken)
         => (await CreateAsync(lead, cancellationToken).ConfigureAwait(false)).Id;
 

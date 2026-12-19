@@ -50,5 +50,7 @@
   "Crm.Email.NotPending.Title": "Zpráva nečeká na posouzení",
   "Crm.Email.NotPending.Detail": "Propojit nebo ignorovat lze jen zprávu ze seznamu k posouzení.",
   "Crm.Mail.Processing.Title": "Stále se zpracovává",
-  "Crm.Mail.Processing.Detail": "První doručení této zprávy se ještě zpracovává, zkuste to později."
+  "Crm.Mail.Processing.Detail": "První doručení této zprávy se ještě zpracovává, zkuste to později.",
+  "Crm.Signals.UnknownSubject.Title": "Tuto adresu nemá žádný lead ani osoba",
+  "Crm.Signals.UnknownSubject.Detail": "Signál se týká adresy, která nepatří žádnému leadu ani osobě, a vytváření leadů pro neznámé adresy je vypnuté."
 }
