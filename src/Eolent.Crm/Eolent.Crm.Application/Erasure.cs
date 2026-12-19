@@ -120,7 +120,7 @@ public sealed class ErasureService(
             // An address that must not get mail stays blocked (PRD D1): the entry keeps a keyed hash and nothing readable.
             if (await store.GetSuppressionAsync(key, cancellationToken).ConfigureAwait(false) is { } suppression)
             {
-                var hashed = await hasher.HashAsync(key, cancellationToken).ConfigureAwait(false);
+                var hashed = await hasher.HashAsync(key, cancellationToken, warnWhenKeyMissing: true).ConfigureAwait(false);
                 if (await store.GetSuppressionAsync(hashed, cancellationToken).ConfigureAwait(false) is null)
                 {
                     suppression.AddressKey = hashed;

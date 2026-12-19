@@ -71,7 +71,7 @@ internal static class ProfileEndpoints
             .Produces<StageChangeListResponse>(StatusCodes.Status200OK);
         endpoints.MapGet("/api/v1/crm/tags", (Func<HttpContext, TagService, Task<IResult>>)ListTagsAsync)
             .RequirePermission("Crm.Profiles.Read")
-            .EolentOperation(Module, "crmTagsList", Tenancy.TenantScoped, "Tag", "The tag labels of the tenant with how many records carry each, most used first.")
+            .EolentOperation(Module, "crmTagsList", Tenancy.TenantScoped, "Tag", "The tag labels of the tenant with how many records carry each, most used first, at most 500.")
             .Produces<TagCountListResponse>(StatusCodes.Status200OK);
         endpoints.MapGet("/api/v1/crm/tags/{recordKind}/{recordId}", (Func<string, string, HttpContext, TagService, Task<IResult>>)GetTagsAsync)
             .RequirePermission("Crm.Profiles.Read")
@@ -108,15 +108,6 @@ internal static class ProfileEndpoints
 
     private static EolentValidationException Malformed() => new([new ValidationItem("Eolent.Validation.Malformed")]);
 
-    // Once a profile exists a change needs the version the caller last saw (PRD X1); a first change creates it.
-    private static async Task CheckVersionAsync(string partyKind, Guid partyId, HttpContext context, ProfileService service)
-    {
-        if (await service.FindAsync(partyKind, partyId, context.RequestAborted).ConfigureAwait(false) is { } profile)
-        {
-            context.Request.CheckIfMatch(profile);
-        }
-    }
-
     private static async Task<IResult> ShowWithETagAsync(ProfileView view, HttpContext context)
     {
         if (view.Profile is { } profile)
@@ -135,8 +126,7 @@ internal static class ProfileEndpoints
         var id = ParseId(partyId);
         var body = await BodyAsync<SetProfileOwnerBody>(context).ConfigureAwait(false);
         await service.GetAsync(partyKind, id, context.RequestAborted).ConfigureAwait(false);
-        await CheckVersionAsync(partyKind, id, context, service).ConfigureAwait(false);
-        return await ShowWithETagAsync(await service.SetOwnerAsync(partyKind, id, body.OwnerId, context.RequestAborted).ConfigureAwait(false), context).ConfigureAwait(false);
+        return await ShowWithETagAsync(await service.SetOwnerAsync(partyKind, id, body.OwnerId, context.RequestAborted, v => context.Request.CheckIfMatch(v)).ConfigureAwait(false), context).ConfigureAwait(false);
     }
 
     private static async Task<IResult> SetStageAsync(string partyKind, string partyId, HttpContext context, ProfileService service)
@@ -144,8 +134,7 @@ internal static class ProfileEndpoints
         var id = ParseId(partyId);
         var body = await BodyAsync<SetProfileStageBody>(context).ConfigureAwait(false);
         await service.GetAsync(partyKind, id, context.RequestAborted).ConfigureAwait(false);
-        await CheckVersionAsync(partyKind, id, context, service).ConfigureAwait(false);
-        return await ShowWithETagAsync(await service.SetStageAsync(partyKind, id, body.Stage, context.RequestAborted).ConfigureAwait(false), context).ConfigureAwait(false);
+        return await ShowWithETagAsync(await service.SetStageAsync(partyKind, id, body.Stage, context.RequestAborted, v => context.Request.CheckIfMatch(v)).ConfigureAwait(false), context).ConfigureAwait(false);
     }
 
     private static async Task<IResult> ChangesAsync(string partyKind, string partyId, HttpContext context, ProfileService service)

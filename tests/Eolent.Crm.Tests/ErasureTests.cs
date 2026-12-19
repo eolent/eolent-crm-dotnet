@@ -53,6 +53,10 @@ public sealed class ErasureTests
         Assert.DoesNotContain("eve", kept[0].ToString(), StringComparison.OrdinalIgnoreCase);
         Assert.Equal((false, "suppressed"), await host.CanSendBulkAsync("Eve@Example.test", "newsletter"));
 
+        // Suppressing or unsubscribing the erased address again finds the hashed entry and writes no second one.
+        Assert.False(await host.SuppressAgainAsync("Eve@Example.test"));
+        Assert.Single((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/suppressions"))).GetProperty("items").EnumerateArray());
+
         // Bob is still on the message, so its text stays; Eve's address row is gone.
         var afterEve = await host.ReadMessageAsync(shared);
         Assert.Equal(("Offer", "Secret body", 1), afterEve);

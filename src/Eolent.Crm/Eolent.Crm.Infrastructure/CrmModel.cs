@@ -221,7 +221,8 @@ public sealed class CrmModel : IModuleModel
             e.HasKey(static x => x.Id);
             e.Property(static x => x.Id).ValueGeneratedNever();
             e.Property(static x => x.RecordKind).HasMaxLength(12).IsRequired();
-            e.Property(static x => x.Label).HasMaxLength(50).IsRequired();
+            // 50 characters (code points) can take up to 200 UTF-16 units once spelled out.
+            e.Property(static x => x.Label).HasMaxLength(200).IsRequired();
             e.Property(static x => x.LabelKey).HasMaxLength(200).IsRequired();
             e.HasIndex(static x => new { x.TenantId, x.RecordKind, x.RecordId, x.LabelKey }).IsUnique();
             e.HasIndex(static x => new { x.TenantId, x.LabelKey });

@@ -58,5 +58,7 @@
   "Crm.Capture.Processing.Title": "Still processing",
   "Crm.Capture.Processing.Detail": "The first delivery of this submission is still being processed; retry later.",
   "Crm.Tags.Limit.Title": "A record has the most tags",
-  "Crm.Tags.Limit.Detail": "A record may have at most 50 tags."
+  "Crm.Tags.Limit.Detail": "A record may have at most 50 tags.",
+  "Crm.Profiles.Erased.Title": "The party was erased",
+  "Crm.Profiles.Erased.Detail": "The profile and tags of an erased party are not written again."
 }

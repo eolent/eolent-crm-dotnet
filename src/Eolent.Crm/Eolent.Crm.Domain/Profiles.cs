@@ -26,9 +26,6 @@ public sealed class CrmProfile : ITenantScoped, IVersioned
     /// <summary>A code from the tenant's list of lifecycle stages (PRD P3).</summary>
     public string? LifecycleStage { get; set; }
 
-    /// <summary>True while the party is deactivated (PRD D2): left out of lists unless asked for.</summary>
-    public bool Hidden { get; set; }
-
     /// <summary>When the party's erasure cleared the profile.</summary>
     public DateTimeOffset? ErasedAt { get; set; }
 
