@@ -123,6 +123,15 @@ public sealed class CrmHost : IAsyncDisposable
         return (verdict.Allowed, verdict.Reason);
     });
 
+    /// <summary>Suppresses and unsubscribes an address again; whether either wrote a new suppression.</summary>
+    public Task<bool> SuppressAgainAsync(string address) => InScopeAsync(async sp =>
+    {
+        var consent = sp.GetRequiredService<ConsentService>();
+        var created = (await consent.SuppressAsync(address, "manual", CancellationToken.None)).Created;
+        await consent.UnsubscribeAsync(address.ToLowerInvariant(), CancellationToken.None);
+        return created;
+    });
+
     /// <summary>A client with no credentials, as the mail provider's.</summary>
     public HttpClient Anonymous() => _app.GetTestClient();
 
