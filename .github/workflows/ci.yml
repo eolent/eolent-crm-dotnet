@@ -135,4 +135,4 @@ jobs:
         with:
           node-version: 22
       - name: "CRM (the allowed list is what the plan has not built yet)"
-        run: node hub/scripts/requirements-check.mjs hub/docs/prd/crm.md tests/Eolent.Crm.Tests tests/Shared/CrmContract --module crm --fail-on-missing --allow-missing P1,P2,P3,P4,P5,A4,K1,E4,E5,E8,C5,I1,I2,I3,Q1,Q2,Q3,Q4,Q5,Q6,Q7,D3,AU1,K2,K3,K4
+        run: node hub/scripts/requirements-check.mjs hub/docs/prd/crm.md tests/Eolent.Crm.Tests tests/Shared/CrmContract --module crm --fail-on-missing --allow-missing P1,P2,P3,P4,P5,K1,E4,E5,E8,C5,I1,I2,I3,Q1,Q2,Q3,Q4,Q5,Q6,Q7,D3,AU1,K2,K3,K4

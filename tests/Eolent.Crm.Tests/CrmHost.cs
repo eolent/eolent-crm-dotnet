@@ -40,6 +40,7 @@ public sealed class CrmHost : IAsyncDisposable
     public static readonly Guid Ghost = Guid.Parse("9d000000-0000-4000-8000-00000000000d");
     public static readonly Guid Dan = Guid.Parse("d0000000-0000-4000-8000-000000000007");
     public static readonly Guid NoMail = Guid.Parse("e0000000-0000-4000-8000-000000000008");
+    public static readonly Guid OpportunitiesOnly = Guid.Parse("a1000000-0000-4000-8000-000000000009");
     public static readonly Guid Robot = Guid.Parse("f0000000-0000-4000-8000-000000000006");
 
     private readonly WebApplication _app;
@@ -146,6 +147,7 @@ public sealed class CrmHost : IAsyncDisposable
         grants.Set(Bob, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Email", "Crm.Email.Send");
         grants.Set(Carol, ConformanceFixture.TenantA, false);
         grants.Set(Dan, ConformanceFixture.TenantA, false, "Crm.Activities", "Crm.Activities.Read", "Crm.Email", "Crm.Email.Read");
+        grants.Set(OpportunitiesOnly, ConformanceFixture.TenantA, false, "Crm.Opportunities", "Crm.Opportunities.Read");
         grants.Set(Robot, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Create", "Crm.Signals", "Crm.Signals.Record");
         builder.Services.AddSingleton<IGrantStore>(grants);
         builder.Services.AddSingleton<IFeatureOverrideStore, InMemoryFeatureOverrideStore>();
