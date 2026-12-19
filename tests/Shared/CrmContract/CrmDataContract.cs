@@ -595,4 +595,41 @@ public abstract class CrmDataContract
         Assert.Equal(seen.Count, seen.Distinct().Count());
         Assert.Equal(7, seen.Count);
     }
+
+    [Fact]
+    [Trait("requirement", "A4")]
+    public async Task The_flagged_filter_and_the_next_steps_translate_on_the_database_and_agree_with_each_other()
+    {
+        await using var host = NewHost(new FixedClock());
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var now = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+        var company = (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreateCompanyAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewCompany("Acme", "legalEntity"), CancellationToken.None)).Id;
+        var opportunities = sp.GetRequiredService<OpportunityService>();
+        var activities = sp.GetRequiredService<ActivityService>();
+        var owner = Guid.NewGuid();
+        async Task<Opportunity> NewOpportunityAsync(string name) => (await opportunities.CreateAsync(new NewOpportunity(name, CompanyId: company), CancellationToken.None)).Opportunity;
+        var planned = await NewOpportunityAsync("Planned");
+        var overdue = await NewOpportunityAsync("Overdue");
+        var meeting = await NewOpportunityAsync("Meeting");
+        var bare = await NewOpportunityAsync("Bare");
+        var closed = await NewOpportunityAsync("Closed");
+        LinkInput[] On(Opportunity o) => [new LinkInput("opportunity", o.Id)];
+        await activities.CreateAsync(new NewActivity("task", "Call", OwnerId: owner, DueAt: now.AddDays(2), Links: On(planned)), CancellationToken.None);
+        await activities.CreateAsync(new NewActivity("task", "Late", OwnerId: owner, DueAt: now.AddDays(-2), Links: On(overdue)), CancellationToken.None);
+        await activities.CreateAsync(new NewActivity("meeting", "Demo", OwnerId: owner, StartsAt: now.AddDays(3), EndsAt: now.AddDays(3).AddHours(1), Links: On(meeting)), CancellationToken.None);
+        var pipelines = sp.GetRequiredService<IPipelineStore>();
+        var lost = (await pipelines.GetStagesAsync(closed.PipelineId, CancellationToken.None)).First(static s => s.Kind == StageKinds.Lost);
+        await opportunities.SetStageAsync(closed, lost.Id, "price", CancellationToken.None);
+
+        var flagged = await opportunities.ListAsync(new OpportunityFilter(null, null, null, null, null, null, null, true, now), 50, null, CancellationToken.None);
+        Assert.Equal(new[] { overdue.Id, bare.Id }.OrderBy(static g => g), flagged.Items.Select(static o => o.Id).OrderBy(static g => g));
+
+        var keys = new[] { planned, overdue, meeting, bare, closed }.Select(static o => "opportunity:" + o.Id).ToList();
+        var steps = await sp.GetRequiredService<IActivityStore>().GetNextStepsAsync(keys, now, CancellationToken.None);
+        Assert.Equal(now.AddDays(2), steps["opportunity:" + planned.Id]);
+        Assert.Equal(now.AddDays(3), steps["opportunity:" + meeting.Id]);
+        Assert.Equal(2, steps.Count);
+    }
 }
