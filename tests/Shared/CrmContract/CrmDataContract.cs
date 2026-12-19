@@ -498,4 +498,34 @@ public abstract class CrmDataContract
         await using var scope = host.CreateAsyncScope();
         return await work(scope.ServiceProvider);
     }
+
+    [Fact]
+    [Trait("requirement", "RL6")]
+    public async Task A_nurture_step_exists_once_per_rule_and_recipient_and_only_due_pending_steps_are_listed()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        var rule = Guid.NewGuid();
+        var now = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+        var due = Guid.NewGuid();
+        var later = Guid.NewGuid();
+        await using (var scope = host.CreateAsyncScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<IRuleStore>();
+            store.Add(new NurtureStep { Id = Guid.NewGuid(), RuleId = rule, TargetKey = "lead:" + due, LeadId = due, TriggerKey = "signal:1", DueAt = now.AddMinutes(-1), CreatedAt = now });
+            store.Add(new NurtureStep { Id = Guid.NewGuid(), RuleId = rule, TargetKey = "lead:" + later, LeadId = later, TriggerKey = "signal:2", DueAt = now.AddDays(1), CreatedAt = now });
+            store.Add(new NurtureStep { Id = Guid.NewGuid(), RuleId = rule, TargetKey = "lead:" + Guid.NewGuid(), TriggerKey = "signal:3", DueAt = now.AddDays(-1), CreatedAt = now, State = NurtureStates.Sent });
+            await scope.ServiceProvider.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        }
+
+        await using (var scope = host.CreateAsyncScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<IRuleStore>();
+            Assert.Equal(due, Assert.Single(await store.GetDueNurtureAsync(now, 10, CancellationToken.None)).LeadId);
+            Assert.True(await store.NurtureStepExistsAsync(rule, "lead:" + later, CancellationToken.None));
+            Assert.False(await store.NurtureStepExistsAsync(Guid.NewGuid(), "lead:" + later, CancellationToken.None));
+            store.Add(new NurtureStep { Id = Guid.NewGuid(), RuleId = rule, TargetKey = "lead:" + later, LeadId = later, TriggerKey = "signal:9", DueAt = now, CreatedAt = now });
+            await Assert.ThrowsAsync<Eolent.Kernel.Persistence.UniqueViolationException>(() => scope.ServiceProvider.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None));
+        }
+    }
 }

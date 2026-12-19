@@ -582,6 +582,17 @@ public sealed class EfRuleStore(EolentDbContext context) : IRuleStore
     public Task<int> CountRulesAsync(CancellationToken cancellationToken) => context.Set<Rule>().CountAsync(cancellationToken);
 
     /// <inheritdoc />
+    public Task<bool> NurtureStepExistsAsync(Guid ruleId, string targetKey, CancellationToken cancellationToken)
+        => context.Set<NurtureStep>().AnyAsync(s => s.RuleId == ruleId && s.TargetKey == targetKey, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<NurtureStep>> GetDueNurtureAsync(DateTimeOffset now, int max, CancellationToken cancellationToken)
+        => await context.Set<NurtureStep>().Where(s => s.State == NurtureStates.Pending && s.DueAt <= now).OrderBy(static s => s.DueAt).ThenBy(static s => s.Id).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public void Add(NurtureStep nurtureStep) => context.Set<NurtureStep>().Add(nurtureStep);
+
+    /// <inheritdoc />
     public Task<bool> FiringExistsAsync(Guid ruleId, string triggerKey, string targetKey, CancellationToken cancellationToken)
         => context.Set<RuleFiring>().AnyAsync(f => f.RuleId == ruleId && f.TriggerKey == triggerKey && f.TargetKey == targetKey, cancellationToken);
 

@@ -153,3 +153,59 @@ public sealed class AssignmentCursor : ITenantScoped
     /// <summary>When.</summary>
     public DateTimeOffset LastAssignedAt { get; set; }
 }
+
+/// <summary>The states of a nurture step (PRD RL6).</summary>
+public static class NurtureStates
+{
+    /// <summary>Waiting for its time.</summary>
+    public const string Pending = "pending";
+
+    /// <summary>The message was queued.</summary>
+    public const string Sent = "sent";
+
+    /// <summary>Nothing was sent; <see cref="NurtureStep.Reason"/> says why.</summary>
+    public const string Skipped = "skipped";
+}
+
+/// <summary>One message a <c>nurture</c> rule will send, or sent, to one recipient (PRD RL6): there is at most one per rule and recipient, so a repeat of the trigger sends nothing more.</summary>
+public sealed class NurtureStep : ITenantScoped
+{
+    /// <summary>The identifier.</summary>
+    public Guid Id { get; set; }
+
+    /// <summary>The tenant.</summary>
+    public Guid TenantId { get; set; }
+
+    /// <summary>The rule.</summary>
+    public Guid RuleId { get; set; }
+
+    /// <summary>The recipient as <c>lead:&lt;id&gt;</c> or <c>person:&lt;id&gt;</c>; unique with the rule.</summary>
+    public string TargetKey { get; set; } = string.Empty;
+
+    /// <summary>The lead, for a lead recipient.</summary>
+    public Guid? LeadId { get; set; }
+
+    /// <summary>The person, for a person recipient.</summary>
+    public Guid? PersonId { get; set; }
+
+    /// <summary>The trigger that set it up.</summary>
+    public string TriggerKey { get; set; } = string.Empty;
+
+    /// <summary>When the message is due.</summary>
+    public DateTimeOffset DueAt { get; set; }
+
+    /// <summary>See <see cref="NurtureStates"/>.</summary>
+    public string State { get; set; } = NurtureStates.Pending;
+
+    /// <summary>Why nothing was sent: <c>suppressed</c>, <c>noConsent</c>, <c>noAddress</c>, <c>noTemplate</c>, <c>recipientClosed</c> or <c>noUnsubscribeLink</c>; null otherwise.</summary>
+    public string? Reason { get; set; }
+
+    /// <summary>The logged message or the note that records the reason.</summary>
+    public Guid? ActivityId { get; set; }
+
+    /// <summary>When it was created.</summary>
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>When it was sent or skipped.</summary>
+    public DateTimeOffset? ProcessedAt { get; set; }
+}

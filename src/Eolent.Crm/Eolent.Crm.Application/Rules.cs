@@ -49,6 +49,15 @@ public interface IRuleStore
     /// <summary>The cursor of a round-robin rule, tracked, or null.</summary>
     Task<AssignmentCursor?> FindCursorAsync(Guid ruleId, CancellationToken cancellationToken);
 
+    /// <summary>Whether a nurture step exists for the rule and recipient.</summary>
+    Task<bool> NurtureStepExistsAsync(Guid ruleId, string targetKey, CancellationToken cancellationToken);
+
+    /// <summary>The pending nurture steps that are due at <paramref name="now"/>, oldest first, tracked, at most <paramref name="max"/>.</summary>
+    Task<IReadOnlyList<NurtureStep>> GetDueNurtureAsync(DateTimeOffset now, int max, CancellationToken cancellationToken);
+
+    /// <summary>Starts tracking a nurture step.</summary>
+    void Add(NurtureStep nurtureStep);
+
     /// <summary>Starts tracking a rule.</summary>
     void Add(Rule rule);
 
@@ -259,8 +268,18 @@ public static class RuleSpecs
                 }
 
                 break;
+            case RuleKinds.Nurture:
+                Only("templateId", "purpose", "delayDays");
+                _ = Guid.TryParse(Str(root, "templateId"), out var template) && template != Guid.Empty ? template : throw new FormatException("templateId is an id");
+                _ = Str(root, "purpose") is { } purpose && ConsentService.IsPurpose(purpose) ? 0 : throw new FormatException("purpose is lower case letters, digits and hyphens");
+                if (root.TryGetProperty("delayDays", out var delay) && !(delay.ValueKind == JsonValueKind.Number && delay.TryGetInt32(out var wait) && wait is >= 0 and <= 365))
+                {
+                    throw new FormatException("delayDays is 0 to 365");
+                }
+
+                break;
             default:
-                throw new FormatException("This kind of rule is not available yet");
+                throw new FormatException("This kind of rule is not available");
         }
     }
 
@@ -587,6 +606,34 @@ public sealed class RuleEngine(
         if (dirty && lead is not null)
         {
             lead.Score = await store.SumLiveAsync(target, now, cancellationToken).ConfigureAwait(false) + pending;
+        }
+
+        // Nurture (RL6): a step is set up once per rule and recipient; it is sent later, under the conditions of C3.
+        foreach (var rule in rules.Where(static r => r.Enabled && r.Kind == RuleKinds.Nurture))
+        {
+            if (!Evaluable(rule))
+            {
+                dirty = true;
+                continue;
+            }
+
+            var recipient = lead is not null ? (Kind: RecordKinds.Lead, Id: lead.Id) : trigger.PartyKind == RecordKinds.Person && trigger.PartyId is { } person ? (Kind: RecordKinds.Person, Id: person) : default;
+            if (recipient.Id == Guid.Empty || !RuleSpecs.Holds(RuleSpecs.ParseCondition(rule.Condition), trigger, lead))
+            {
+                continue;
+            }
+
+            var recipientKey = RecordKinds.Key(recipient.Kind, recipient.Id, null, null, null);
+            if (await store.NurtureStepExistsAsync(rule.Id, recipientKey, cancellationToken).ConfigureAwait(false) || await store.FiringExistsAsync(rule.Id, trigger.TriggerKey, recipientKey, cancellationToken).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            using var action = JsonDocument.Parse(rule.Action);
+            var delay = action.RootElement.TryGetProperty("delayDays", out var d) ? d.GetInt32() : 0;
+            store.Add(new RuleFiring { Id = ids.NewId(), RuleId = rule.Id, TriggerKey = trigger.TriggerKey, TargetKey = recipientKey, FiredAt = now });
+            store.Add(new NurtureStep { Id = ids.NewId(), RuleId = rule.Id, TargetKey = recipientKey, LeadId = recipient.Kind == RecordKinds.Lead ? recipient.Id : null, PersonId = recipient.Kind == RecordKinds.Person ? recipient.Id : null, TriggerKey = trigger.TriggerKey, DueAt = now.AddDays(delay), CreatedAt = now });
+            dirty = true;
         }
 
         if (lead is null)
