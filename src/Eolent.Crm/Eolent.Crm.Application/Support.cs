@@ -16,6 +16,9 @@ public static class CrmErrors
     /// <summary>The lead cannot move to the status (PRD L2): 422.</summary>
     public const string LeadStatusInvalid = "Crm.Leads.StatusInvalid";
 
+    /// <summary>Another rule has this name (PRD RL1): 409.</summary>
+    public const string RuleNameTaken = "Crm.Rules.NameTaken";
+
     /// <summary>An address in a signal matches no lead or person and the tenant does not create leads for unknown addresses (PRD S1): 422.</summary>
     public const string SignalUnknownSubject = "Crm.Signals.UnknownSubject";
 

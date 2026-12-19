@@ -74,6 +74,9 @@ public static class CrmEvents
     /// <summary>A lead was changed.</summary>
     public const string LeadUpdated = "crm.lead.updated";
 
+    /// <summary>A lead got an owner from a rule or a module (ids only).</summary>
+    public const string LeadAssigned = "crm.lead.assigned";
+
     /// <summary>A lead changed status.</summary>
     public const string LeadStatusChanged = "crm.lead.status-changed";
 
@@ -118,7 +121,8 @@ public sealed class LeadService(
     IOutbox outbox,
     IAuditTrail audit,
     IIdGenerator ids,
-    TimeProvider time)
+    TimeProvider time,
+    RuleEngine rules)
 {
     /// <summary>The names a lead patch may carry.</summary>
     public static IReadOnlyList<string> PatchNames { get; } = ["name", "email", "phone", "companyName", "country", "language", "source", "note", "ownerId"];
@@ -136,9 +140,10 @@ public sealed class LeadService(
         ArgumentNullException.ThrowIfNull(request);
 
         // A race with another request for the same address loses on the unique index and runs again: the check then finds the winner and names it.
+        Lead created;
         try
         {
-            return await CrmTransactions.RunAsync(unit, async token =>
+            created = await CrmTransactions.RunAsync(unit, async token =>
             {
                 var lead = await BuildAsync(request, token).ConfigureAwait(false);
                 store.Add(lead);
@@ -154,6 +159,10 @@ public sealed class LeadService(
             // Still losing after the repeats: the same answer, naming the lead that won.
             throw await DuplicateAsync(CrmText.EmailKey(request.Email), null, cancellationToken).ConfigureAwait(false);
         }
+
+        // The rules run after the lead is saved and never stop it (PRD RL2, RL7).
+        await rules.RunAsync(new RuleTrigger(RuleTriggers.LeadCreated, "lead-created:" + created.Id.ToString("D", CultureInfo.InvariantCulture), created.Id), cancellationToken).ConfigureAwait(false);
+        return created;
     }
 
     /// <summary>One lead, or a not found error.</summary>
@@ -237,10 +246,12 @@ public sealed class LeadService(
         lead.DisqualifyReason = code;
         lead.OpenMarker = Lead.MarkerFor(lead.Id, status, lead.EmailKey);
         lead.UpdatedAt = time.GetUtcNow();
-        store.Add(Change(lead, from, status, code));
+        var change = Change(lead, from, status, code);
+        store.Add(change);
         audit.RecordAction(Module, Entity, lead.Id.ToString(), "set-status");
         outbox.Publish(CrmEvents.LeadStatusChanged, new LeadStatusEventData(lead.Id, from, status), lead.Id.ToString());
         await CommitDuplicateAwareAsync(lead, cancellationToken).ConfigureAwait(false);
+        await rules.RunAsync(new RuleTrigger(RuleTriggers.StatusChanged, "status:" + change.Id.ToString("D", CultureInfo.InvariantCulture), lead.Id, ToStatus: status), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>A page of leads and whether more follow.</summary>

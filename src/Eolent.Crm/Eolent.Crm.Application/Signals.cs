@@ -76,7 +76,8 @@ public sealed class SignalService(
     IUnitOfWork unit,
     IOutbox outbox,
     IIdGenerator ids,
-    TimeProvider time)
+    TimeProvider time,
+    RuleEngine rules)
 {
     private const int MaxData = 4096;
 
@@ -135,6 +136,8 @@ public sealed class SignalService(
             return new RecordedSignal(await store.FindAsync(kind!, externalId!, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound(), false);
         }
 
+        // The rules run after the signal is stored and never stop it (PRD RL2, RL7).
+        await rules.RunAsync(new RuleTrigger(RuleTriggers.Signal, "signal:" + signal.Id.ToString("D", System.Globalization.CultureInfo.InvariantCulture), signal.LeadId, signal.PersonId is not null ? RecordKinds.Person : signal.CompanyId is not null ? RecordKinds.Company : null, signal.PersonId ?? signal.CompanyId, signal.Kind, signal.Id), cancellationToken).ConfigureAwait(false);
         return new RecordedSignal(signal, true);
     }
 

@@ -252,6 +252,20 @@
       "name": "Crm.Mail.Retention.Run",
       "displayName": "Start the retention run",
       "parent": "Crm.Mail.Retention"
+    },
+    {
+      "name": "Crm.Scores",
+      "displayName": "Scores"
+    },
+    {
+      "name": "Crm.Scores.Expire",
+      "displayName": "Expiry of decayed points",
+      "parent": "Crm.Scores"
+    },
+    {
+      "name": "Crm.Scores.Expire.Run",
+      "displayName": "Start the score expiry run",
+      "parent": "Crm.Scores.Expire"
     }
   ],
   "settings": [
@@ -349,6 +363,18 @@
       "description": "A fact the customer's product recorded about a lead, person or company; written once.",
       "tenancy": "tenantScoped",
       "auditing": false
+    },
+    {
+      "name": "Rule",
+      "description": "A rule a tenant administrator keeps: scoring, assignment or stage.",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    },
+    {
+      "name": "ScoreEntry",
+      "description": "Points a rule added to a lead or party; written once.",
+      "tenancy": "tenantScoped",
+      "auditing": false
     }
   ],
   "events": [
@@ -375,6 +401,12 @@
       "direction": "publishes",
       "entity": "Lead",
       "description": "A lead was converted; the data carries the ids of the person, company and opportunity."
+    },
+    {
+      "name": "crm.lead.assigned",
+      "direction": "publishes",
+      "entity": "Lead",
+      "description": "A rule or a module gave a lead an owner."
     },
     {
       "name": "crm.signal.recorded",
@@ -463,6 +495,22 @@
       },
       "missedRuns": "runOnce",
       "runPermission": "Crm.Mail.Retention.Run"
+    },
+    {
+      "name": "Crm.Scores.Expire.Run",
+      "displayName": "Recompute scores whose points decayed",
+      "schedule": {
+        "cron": "41 3 * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT10M",
+      "retry": {
+        "maxAttempts": 3,
+        "backoff": "PT1M"
+      },
+      "missedRuns": "runOnce",
+      "runPermission": "Crm.Scores.Expire.Run"
     }
   ],
   "errors": [
@@ -617,6 +665,11 @@
       "code": "Crm.Signals.UnknownSubject",
       "status": 422,
       "description": "The signal is about an address that matches no lead or person, and the tenant setting Crm.Signals.CreateLeadForUnknown is off."
+    },
+    {
+      "code": "Crm.Rules.NameTaken",
+      "status": 409,
+      "description": "Another rule has this name."
     }
   ],
   "operations": [
@@ -801,6 +854,15 @@
       "entity": "Lead"
     },
     {
+      "operationId": "crmLeadsScore",
+      "method": "GET",
+      "path": "/api/v1/crm/leads/{leadId}/score",
+      "description": "The score of a lead and the entries that make it up: the rule and trigger of each, so the question why a lead has this score has an answer.",
+      "permission": "Crm.Leads.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
       "operationId": "crmMailReviewList",
       "method": "GET",
       "path": "/api/v1/crm/mail/review",
@@ -978,6 +1040,42 @@
       "permission": "Crm.Pipelines.Manage",
       "tenancy": "tenantScoped",
       "entity": "Pipeline"
+    },
+    {
+      "operationId": "crmRulesList",
+      "method": "GET",
+      "path": "/api/v1/crm/rules",
+      "description": "The tenant's rules in the order they are evaluated.",
+      "permission": "Crm.Rules.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Rule"
+    },
+    {
+      "operationId": "crmRulesCreate",
+      "method": "POST",
+      "path": "/api/v1/crm/rules",
+      "description": "Create a rule: kind score, assign or stage (nurture follows with consent), a name, an order, a condition {trigger: leadCreated|statusChanged|signal, signalKind?, toStatus?, field? with one of equals, in, hasValue} and an action by kind: score {points, decayDays?}, assign {mode: fixed|roundRobin|byField, userId|role|field+map}, stage {toStatus, allowBackward?}. A rule fires at most once per target and trigger; the actions of rules trigger further rules to a depth of three.",
+      "permission": "Crm.Rules.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Rule"
+    },
+    {
+      "operationId": "crmRulesGet",
+      "method": "GET",
+      "path": "/api/v1/crm/rules/{ruleId}",
+      "description": "One rule; disabledReason says why the module switched a rule off when it could not be evaluated.",
+      "permission": "Crm.Rules.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Rule"
+    },
+    {
+      "operationId": "crmRulesUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/crm/rules/{ruleId}",
+      "description": "Change a rule or switch it on or off (every property is optional; the kind never changes). Switching on clears disabledReason.",
+      "permission": "Crm.Rules.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Rule"
     },
     {
       "operationId": "crmSignalsList",

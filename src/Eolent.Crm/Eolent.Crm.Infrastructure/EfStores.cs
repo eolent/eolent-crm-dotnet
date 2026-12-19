@@ -556,3 +556,68 @@ public sealed class EfSignalStore(EolentDbContext context) : ISignalStore
     /// <inheritdoc />
     public void Add(Signal signal) => context.Set<Signal>().Add(signal);
 }
+
+/// <summary>The rule, score and assignment tables on the kernel's data context (PRD RL1 to RL5).</summary>
+public sealed class EfRuleStore(EolentDbContext context) : IRuleStore
+{
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Rule>> GetRulesAsync(bool enabledOnly, CancellationToken cancellationToken)
+    {
+        var rules = context.Set<Rule>().AsQueryable();
+        if (enabledOnly)
+        {
+            rules = rules.Where(static r => r.Enabled);
+        }
+
+        return await rules.OrderBy(static r => r.SortOrder).ThenBy(static r => r.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task<Rule?> FindAsync(Guid id, CancellationToken cancellationToken) => context.Set<Rule>().SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<bool> NameTakenAsync(string name, Guid? except, CancellationToken cancellationToken) => context.Set<Rule>().AnyAsync(r => r.Name == name && r.Id != except, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<int> CountRulesAsync(CancellationToken cancellationToken) => context.Set<Rule>().CountAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public Task<bool> FiringExistsAsync(Guid ruleId, string triggerKey, string targetKey, CancellationToken cancellationToken)
+        => context.Set<RuleFiring>().AnyAsync(f => f.RuleId == ruleId && f.TriggerKey == triggerKey && f.TargetKey == targetKey, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<bool> EntryExistsAsync(Guid ruleId, string triggerKey, string targetKey, CancellationToken cancellationToken)
+        => context.Set<ScoreEntry>().AnyAsync(e => e.RuleId == ruleId && e.TriggerKey == triggerKey && e.TargetKey == targetKey, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ScoreEntry>> GetEntriesAsync(string targetKey, CancellationToken cancellationToken)
+        => await context.Set<ScoreEntry>().AsNoTracking().Where(e => e.TargetKey == targetKey).OrderByDescending(static e => e.CreatedAt).ThenByDescending(static e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<int> SumLiveAsync(string targetKey, DateTimeOffset now, CancellationToken cancellationToken)
+        => (await context.Set<ScoreEntry>().AsNoTracking().Where(e => e.TargetKey == targetKey && (e.ExpiresAt == null || e.ExpiresAt > now)).Select(static e => e.Points).ToListAsync(cancellationToken).ConfigureAwait(false)).Sum();
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Guid>> GetLeadsWithExpiredEntriesAsync(DateTimeOffset now, int max, CancellationToken cancellationToken)
+    {
+        // Entries that expired in the last week: the daily job has seen the older ones, so a lead is not looked at again for ever.
+        var cutoff = now.AddDays(-7);
+        return await context.Set<ScoreEntry>().AsNoTracking().Where(e => e.LeadId != null && e.ExpiresAt != null && e.ExpiresAt <= now && e.ExpiresAt > cutoff).Select(static e => e.LeadId!.Value).Distinct().Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task<AssignmentCursor?> FindCursorAsync(Guid ruleId, CancellationToken cancellationToken) => context.Set<AssignmentCursor>().SingleOrDefaultAsync(c => c.RuleId == ruleId, cancellationToken);
+
+    /// <inheritdoc />
+    public void Add(Rule rule) => context.Set<Rule>().Add(rule);
+
+    /// <inheritdoc />
+    public void Add(RuleFiring firing) => context.Set<RuleFiring>().Add(firing);
+
+    /// <inheritdoc />
+    public void Add(ScoreEntry entry) => context.Set<ScoreEntry>().Add(entry);
+
+    /// <inheritdoc />
+    public void Add(AssignmentCursor cursor) => context.Set<AssignmentCursor>().Add(cursor);
+}
+

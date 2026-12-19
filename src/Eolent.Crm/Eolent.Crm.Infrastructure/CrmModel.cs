@@ -121,6 +121,46 @@ public sealed class CrmModel : IModuleModel
             e.HasIndex(static x => new { x.TenantId, x.OpportunityId, x.ChangedAt });
             e.HasIndex(static x => new { x.TenantId, x.ToStageId, x.ChangedAt });
         });
+        modelBuilder.Entity<Rule>(e =>
+        {
+            e.ToTable("crm_rules");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.Kind).HasMaxLength(10).IsRequired();
+            e.Property(static x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(static x => x.Condition).HasMaxLength(2000).IsRequired();
+            e.Property(static x => x.Action).HasMaxLength(2000).IsRequired();
+            e.Property(static x => x.DisabledReason).HasMaxLength(200);
+            e.HasIndex(static x => new { x.TenantId, x.Name }).IsUnique();
+            e.HasIndex(static x => new { x.TenantId, x.Enabled, x.SortOrder });
+        });
+        modelBuilder.Entity<ScoreEntry>(e =>
+        {
+            e.ToTable("crm_score_entries");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.TargetKey).HasMaxLength(60).IsRequired();
+            e.Property(static x => x.TriggerKey).HasMaxLength(150).IsRequired();
+            // A rule adds its points once per trigger and target (PRD RL2, X4).
+            e.HasIndex(static x => new { x.TenantId, x.RuleId, x.TriggerKey, x.TargetKey }).IsUnique();
+            e.HasIndex(static x => new { x.TenantId, x.TargetKey, x.ExpiresAt });
+        });
+        modelBuilder.Entity<RuleFiring>(e =>
+        {
+            e.ToTable("crm_rule_firings");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.TriggerKey).HasMaxLength(150).IsRequired();
+            e.Property(static x => x.TargetKey).HasMaxLength(60).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.RuleId, x.TriggerKey, x.TargetKey }).IsUnique();
+        });
+        modelBuilder.Entity<AssignmentCursor>(e =>
+        {
+            e.ToTable("crm_assignment_cursors");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.HasIndex(static x => new { x.TenantId, x.RuleId }).IsUnique();
+        });
         modelBuilder.Entity<Signal>(e =>
         {
             e.ToTable("crm_signals");

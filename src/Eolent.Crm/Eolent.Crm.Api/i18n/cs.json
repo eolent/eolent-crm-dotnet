@@ -52,5 +52,7 @@
   "Crm.Mail.Processing.Title": "Stále se zpracovává",
   "Crm.Mail.Processing.Detail": "První doručení této zprávy se ještě zpracovává, zkuste to později.",
   "Crm.Signals.UnknownSubject.Title": "Tuto adresu nemá žádný lead ani osoba",
-  "Crm.Signals.UnknownSubject.Detail": "Signál se týká adresy, která nepatří žádnému leadu ani osobě, a vytváření leadů pro neznámé adresy je vypnuté."
+  "Crm.Signals.UnknownSubject.Detail": "Signál se týká adresy, která nepatří žádnému leadu ani osobě, a vytváření leadů pro neznámé adresy je vypnuté.",
+  "Crm.Rules.NameTaken.Title": "Název je obsazený",
+  "Crm.Rules.NameTaken.Detail": "Jiné pravidlo už má tento název."
 }

@@ -107,6 +107,13 @@ public abstract class CrmDataContract
         Assert.NotEqual(Guid.Empty, results[0]);
     }
 
+    private sealed class MutableClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
     private sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
@@ -373,5 +380,28 @@ public abstract class CrmDataContract
         var next = await signals.ListAsync(new SignalFilter(null, RecordKinds.Lead, leadId), 2, new ActivityPosition(page.Items[^1].OccurredAt, page.Items[^1].Id), CancellationToken.None);
         Assert.Equal(2, next.Items.Count);
         Assert.Equal(4, page.Items.Concat(next.Items).Select(static s => s.Id).Distinct().Count());
+    }
+
+    [Fact]
+    [Trait("requirement", "RL3")]
+    public async Task A_score_adds_points_once_per_trigger_and_decayed_points_stop_counting()
+    {
+        var clock = new MutableClock();
+        await using var host = NewHost(clock);
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var rule = await sp.GetRequiredService<RuleService>().CreateAsync(new NewRule("score", "Deployed", Condition: System.Text.Json.JsonDocument.Parse("{\"trigger\":\"signal\",\"signalKind\":\"first-deploy\"}").RootElement, Action: System.Text.Json.JsonDocument.Parse("{\"points\":7,\"decayDays\":1}").RootElement), CancellationToken.None);
+        var leadId = await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("Eve Adams", "eve@example.test"), CancellationToken.None);
+        var signals = sp.GetRequiredService<SignalService>();
+        await signals.RecordAsync(new NewSignal("first-deploy", "d1", LeadId: leadId), CancellationToken.None);
+        await signals.RecordAsync(new NewSignal("first-deploy", "d1", LeadId: leadId), CancellationToken.None);
+        var score = sp.GetRequiredService<ScoreService>();
+        Assert.Equal(7, (await score.GetAsync(leadId, CancellationToken.None)).Score);
+        Assert.Equal(rule.Id, Assert.Single((await score.GetAsync(leadId, CancellationToken.None)).Entries).RuleId);
+        clock.Now = clock.Now.AddDays(2);
+        Assert.Equal(1, await score.ExpireAsync(10, CancellationToken.None));
+        Assert.Equal(0, (await score.GetAsync(leadId, CancellationToken.None)).Score);
+        Assert.Equal(0, await score.ExpireAsync(10, CancellationToken.None));
     }
 }
