@@ -621,3 +621,61 @@ public sealed class EfRuleStore(EolentDbContext context) : IRuleStore
     public void Add(AssignmentCursor cursor) => context.Set<AssignmentCursor>().Add(cursor);
 }
 
+/// <summary>The consent and suppression tables on the kernel's data context (PRD C1, C2).</summary>
+public sealed class EfConsentStore(EolentDbContext context) : IConsentStore
+{
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ConsentRecord>> GetConsentAsync(string addressKey, CancellationToken cancellationToken)
+        => await context.Set<ConsentRecord>().AsNoTracking().Where(r => r.AddressKey == addressKey).OrderByDescending(static r => r.GivenAt).ThenByDescending(static r => r.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ConsentRecord>> GetInForceAsync(string addressKey, string? purpose, CancellationToken cancellationToken)
+    {
+        var records = context.Set<ConsentRecord>().Where(r => r.AddressKey == addressKey && r.WithdrawnAt == null);
+        if (purpose is not null)
+        {
+            records = records.Where(r => r.Purpose == purpose);
+        }
+
+        return await records.ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task<bool> HasInForceAsync(string addressKey, string purpose, CancellationToken cancellationToken)
+        => context.Set<ConsentRecord>().AnyAsync(r => r.AddressKey == addressKey && r.Purpose == purpose && r.WithdrawnAt == null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<Suppression?> FindSuppressionAsync(string addressKey, CancellationToken cancellationToken) => context.Set<Suppression>().SingleOrDefaultAsync(s => s.AddressKey == addressKey, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<Suppression?> GetSuppressionAsync(Guid id, CancellationToken cancellationToken) => context.Set<Suppression>().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<SuppressionPage> ListSuppressionsAsync(string? addressKey, int limit, ActivityPosition? after, CancellationToken cancellationToken)
+    {
+        var items = context.Set<Suppression>().AsNoTracking();
+        if (addressKey is not null)
+        {
+            items = items.Where(s => s.AddressKey == addressKey);
+        }
+
+        if (after is not null)
+        {
+            var (at, id) = (after.At, after.Id);
+            items = items.Where(s => s.AddedAt < at || (s.AddedAt == at && s.Id.CompareTo(id) < 0));
+        }
+
+        var page = await items.OrderByDescending(static s => s.AddedAt).ThenByDescending(static s => s.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new SuppressionPage(page.Take(limit).ToList(), page.Count > limit);
+    }
+
+    /// <inheritdoc />
+    public void Add(ConsentRecord record) => context.Set<ConsentRecord>().Add(record);
+
+    /// <inheritdoc />
+    public void Add(Suppression suppression) => context.Set<Suppression>().Add(suppression);
+
+    /// <inheritdoc />
+    public void Remove(Suppression suppression) => context.Set<Suppression>().Remove(suppression);
+}
+
