@@ -166,6 +166,18 @@ public sealed class CrmModel : IModuleModel
             e.HasIndex(static x => new { x.TenantId, x.RuleId, x.TriggerKey, x.TargetKey }).IsUnique();
             e.HasIndex(static x => new { x.TenantId, x.TargetKey, x.ExpiresAt });
         });
+        modelBuilder.Entity<NurtureStep>(e =>
+        {
+            e.ToTable("crm_nurture_steps");
+            e.HasKey(static x => x.Id);
+            e.Property(static x => x.Id).ValueGeneratedNever();
+            e.Property(static x => x.TargetKey).HasMaxLength(60).IsRequired();
+            e.Property(static x => x.TriggerKey).HasMaxLength(150).IsRequired();
+            e.Property(static x => x.State).HasMaxLength(10).IsRequired();
+            e.Property(static x => x.Reason).HasMaxLength(30);
+            e.HasIndex(static x => new { x.TenantId, x.RuleId, x.TargetKey }).IsUnique();
+            e.HasIndex(static x => new { x.TenantId, x.State, x.DueAt });
+        });
         modelBuilder.Entity<RuleFiring>(e =>
         {
             e.ToTable("crm_rule_firings");

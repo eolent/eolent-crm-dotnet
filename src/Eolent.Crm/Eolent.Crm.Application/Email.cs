@@ -345,14 +345,14 @@ public sealed partial class EmailService(
         return (message, await store.GetParticipantsAsync(id, cancellationToken).ConfigureAwait(false));
     }
 
-    private static EmailTemplate Pick(IReadOnlyList<EmailTemplate> siblings, EmailTemplate chosen, string? language, string? tenantDefault)
+    internal static EmailTemplate Pick(IReadOnlyList<EmailTemplate> siblings, EmailTemplate chosen, string? language, string? tenantDefault)
     {
         EmailTemplate? In(string? code) => code is null ? null : siblings.FirstOrDefault(t => t.Active && string.Equals(t.Language, code, StringComparison.OrdinalIgnoreCase));
         return In(language) ?? In(tenantDefault) ?? chosen;
     }
 
     // Replaces {{field}} by its value; a field outside the set, or with no value, refuses the message (PRD E2): nothing is sent with a gap.
-    private static string Merge(string text, Dictionary<string, string?> values, string path)
+    internal static string Merge(string text, Dictionary<string, string?> values, string path)
         => FieldPattern().Replace(text, match =>
         {
             var field = match.Groups[1].Value;
