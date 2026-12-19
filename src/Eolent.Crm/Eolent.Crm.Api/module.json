@@ -266,6 +266,20 @@
       "name": "Crm.Scores.Expire.Run",
       "displayName": "Start the score expiry run",
       "parent": "Crm.Scores.Expire"
+    },
+    {
+      "name": "Crm.Nurture",
+      "displayName": "Nurture steps"
+    },
+    {
+      "name": "Crm.Nurture.Send",
+      "displayName": "Send due nurture steps",
+      "parent": "Crm.Nurture"
+    },
+    {
+      "name": "Crm.Nurture.Send.Run",
+      "displayName": "Start the nurture send run",
+      "parent": "Crm.Nurture.Send"
     }
   ],
   "settings": [
@@ -297,6 +311,13 @@
       "description": "A signal about an e-mail address that matches no lead or person creates a lead (source product) when on, and is refused when off.",
       "valueType": "boolean",
       "default": true,
+      "scope": "tenant"
+    },
+    {
+      "name": "Crm.Unsubscribe.BaseUrl",
+      "displayName": "Public address for unsubscribe links",
+      "description": "The public address of the application, such as https://crm.example.com. Messages that are not one-to-one (nurture steps) carry an unsubscribe link that starts with it; without it none is sent.",
+      "valueType": "string",
       "scope": "tenant"
     }
   ],
@@ -394,6 +415,12 @@
       "description": "An address that must not receive messages that are not one-to-one.",
       "tenancy": "tenantScoped",
       "auditing": true
+    },
+    {
+      "name": "NurtureStep",
+      "description": "One message a nurture rule will send, or sent, to one recipient.",
+      "tenancy": "tenantScoped",
+      "auditing": false
     }
   ],
   "events": [
@@ -558,6 +585,22 @@
       },
       "missedRuns": "runOnce",
       "runPermission": "Crm.Scores.Expire.Run"
+    },
+    {
+      "name": "Crm.Nurture.Send.Run",
+      "displayName": "Send the due nurture steps",
+      "schedule": {
+        "cron": "*/15 * * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT10M",
+      "retry": {
+        "maxAttempts": 3,
+        "backoff": "PT1M"
+      },
+      "missedRuns": "runOnce",
+      "runPermission": "Crm.Nurture.Send.Run"
     }
   ],
   "errors": [

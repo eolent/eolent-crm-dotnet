@@ -36,6 +36,9 @@ public sealed class CrmModule : EolentModule
         services.TryAddScoped<ConsentService>();
         services.AddDataProtection();
         services.TryAddSingleton<UnsubscribeTokens>();
+        services.TryAddSingleton<IUnsubscribeLinks>(static sp => sp.GetRequiredService<UnsubscribeTokens>());
+        services.TryAddScoped<NurtureService>();
+        services.AddEolentJob<NurtureJob>(NurtureJob.Name);
         services.TryAddScoped<IRuleStore, EfRuleStore>();
         services.TryAddScoped<ILeadScorer, RuleScorer>();
         services.TryAddScoped<RuleService>();

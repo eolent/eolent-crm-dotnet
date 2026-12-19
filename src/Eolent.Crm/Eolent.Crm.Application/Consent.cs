@@ -209,6 +209,9 @@ public sealed partial class ConsentService(IConsentStore store, ICallerAccessor 
         return key is null || key.Length > 320 || !CrmText.LooksLikeEmail(key) ? throw new EolentValidationException([ValidationItem.Invalid("address")]) : key;
     }
 
+    /// <summary>Whether the text is a purpose name: lower case letters, digits and hyphens, at most 50.</summary>
+    public static bool IsPurpose(string purpose) => PurposePattern().IsMatch(purpose);
+
     private static string CheckPurpose(string? purpose)
     {
         var clean = CrmText.Clean(purpose);

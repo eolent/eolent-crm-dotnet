@@ -241,6 +241,20 @@ public sealed class CrmHost : IAsyncDisposable
         return 0;
     });
 
+    /// <summary>Sets the public address the unsubscribe links start with.</summary>
+    public Task SetUnsubscribeBaseUrlAsync(string url) => InScopeAsync(async sp =>
+    {
+        await sp.GetRequiredService<Eolent.Kernel.Settings.ISettings>().SetAsync(CrmNurtureSettings.UnsubscribeBaseUrl, Eolent.Kernel.Settings.SettingLevel.Tenant, url, new Eolent.Kernel.Settings.SettingContext(ConformanceFixture.TenantA));
+        return 0;
+    });
+
+    /// <summary>Runs the nurture job once and returns how many messages it sent.</summary>
+    public Task<int> RunNurtureAsync() => InScopeAsync(sp => sp.GetRequiredService<NurtureService>().RunDueAsync(100, CancellationToken.None));
+
+    /// <summary>The state and reason of every nurture step, oldest first.</summary>
+    public Task<IReadOnlyList<(string State, string? Reason)>> NurtureStepsAsync() => InScopeAsync(async sp =>
+        (IReadOnlyList<(string, string?)>)(await sp.GetRequiredService<EolentDbContext>().Set<Eolent.Crm.Domain.NurtureStep>().OrderBy(static x => x.CreatedAt).ToListAsync()).Select(static x => (x.State, x.Reason)).ToList());
+
     public Task<int> RunRemindersAsync() => InScopeAsync(sp => sp.GetRequiredService<ActivityService>().RunRemindersAsync(sp.GetRequiredService<IActivityReminders>(), 100, CancellationToken.None));
 
     /// <summary>Runs the reminders with a sender that throws on the second message and returns how many were reminded.</summary>
