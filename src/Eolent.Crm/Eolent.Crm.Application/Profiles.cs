@@ -242,10 +242,14 @@ public sealed class TagService(
         return [.. (await store.GetTagsAsync(recordKind, recordId, cancellationToken).ConfigureAwait(false)).Select(static t => t.Label).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>Adds a tag (PRD P4): up to 50 tags of up to 50 characters (code points), matched without regard to case and accents; a tag the record has already changes nothing. The count and the insert run in one serialisable unit, so two adds at once cannot pass the limit together. An erased party is refused.</summary>
+    /// <summary>Adds a tag (PRD P4): up to 50 tags of up to 50 characters (code points), matched without regard to case and accents; a tag the record has already changes nothing. The count and the insert run in one serialisable unit, so two adds at once cannot pass the limit together. An erased party, lead or opportunity is refused.</summary>
     public async Task<IReadOnlyList<string>> AddAsync(string recordKind, Guid recordId, string? label, CancellationToken cancellationToken)
     {
-        await RequireRecordAsync(recordKind, recordId, cancellationToken).ConfigureAwait(false);
+        if (await RequireRecordAsync(recordKind, recordId, cancellationToken).ConfigureAwait(false))
+        {
+            throw EolentException.Of(CrmErrors.ProfileErased, 422);
+        }
+
         if (recordKind is RecordKinds.Person or RecordKinds.Company)
         {
             await profiles.RequireNotErasedAsync(recordKind, recordId, cancellationToken).ConfigureAwait(false);
@@ -314,19 +318,18 @@ public sealed class TagService(
         return stripped.ToString().Normalize(NormalizationForm.FormC).ToLowerInvariant();
     }
 
-    private async Task RequireRecordAsync(string recordKind, Guid recordId, CancellationToken cancellationToken)
+    // Whether the record exists (404 when not); true when it is a lead or an opportunity that was erased, read from the row the lookup loads.
+    private async Task<bool> RequireRecordAsync(string recordKind, Guid recordId, CancellationToken cancellationToken)
     {
         switch (recordKind)
         {
             case RecordKinds.Lead:
-                _ = await leads.GetAsync(recordId, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound();
-                break;
+                return (await leads.GetAsync(recordId, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound()).ErasedAt is not null;
             case RecordKinds.Opportunity:
-                _ = await opportunities.GetAsync(recordId, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound();
-                break;
+                return (await opportunities.GetAsync(recordId, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound()).ErasedAt is not null;
             case RecordKinds.Person or RecordKinds.Company:
                 await profiles.RequirePartyAsync(recordKind, recordId, cancellationToken).ConfigureAwait(false);
-                break;
+                return false;
             default:
                 throw EolentException.NotFound();
         }

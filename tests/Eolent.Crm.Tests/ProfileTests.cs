@@ -178,6 +178,17 @@ public sealed class ProfileTests
             Assert.Equal((HttpStatusCode)422, (await SendAsync(ann, HttpMethod.Post, companyUrl + "/actions/set-stage", new { stage = "customer" }, version)).Response.StatusCode);
             Assert.Equal((HttpStatusCode)422, (await SendAsync(ann, HttpMethod.Post, $"/api/v1/crm/tags/company/{id}", new { label = "vip" })).Response.StatusCode);
         }
+
+        // An erased lead and an erased opportunity take no new tag either.
+        var lead = (await SendAsync(ann, HttpMethod.Post, "/api/v1/crm/leads", new { name = "Bob Brown", email = "bob@example.test" })).Body.GetProperty("id").GetGuid();
+        var deal = (await SendAsync(ann, HttpMethod.Post, "/api/v1/crm/opportunities", new { name = "Deal", companyId = await host.CreateCompanyAsync("Initech") })).Body.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(ann, HttpMethod.Post, $"/api/v1/crm/tags/lead/{lead}", new { label = "vip" })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(ann, HttpMethod.Post, $"/api/v1/crm/tags/opportunity/{deal}", new { label = "vip" })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(ann, HttpMethod.Post, $"/api/v1/crm/leads/{lead}/actions/erase", null)).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(ann, HttpMethod.Post, $"/api/v1/crm/opportunities/{deal}/actions/erase", null)).Response.StatusCode);
+        Assert.Equal((HttpStatusCode)422, (await SendAsync(ann, HttpMethod.Post, $"/api/v1/crm/tags/lead/{lead}", new { label = "vip" })).Response.StatusCode);
+        Assert.Equal((HttpStatusCode)422, (await SendAsync(ann, HttpMethod.Post, $"/api/v1/crm/tags/opportunity/{deal}", new { label = "vip" })).Response.StatusCode);
+        Assert.Empty((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/tags"))).GetProperty("items").EnumerateArray());
     }
 
     [Fact]
