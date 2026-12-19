@@ -120,6 +120,11 @@ public sealed class ContractsTests
         key = Guid.NewGuid().ToString();
         var signal = await Once("/api/v1/crm/signals", new { kind = "signed-up", externalId = "i1", leadId = first.Id });
         Assert.Equal(signal.Id, (await Once("/api/v1/crm/signals", new { kind = "signed-up", externalId = "i1", leadId = first.Id })).Id);
+        // The same key with another body is not the same request: the key, not the signal's own externalId, decides, so it is refused and no second signal appears.
+        using var other = new HttpRequestMessage(HttpMethod.Post, "/api/v1/crm/signals") { Content = CrmHost.Json(new { kind = "signed-up", externalId = "i2", leadId = first.Id }) };
+        other.Headers.Add("Idempotency-Key", key);
+        Assert.True((int)(await ann.SendAsync(other)).StatusCode is >= 400 and < 500);
+        Assert.Single((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/signals"))).GetProperty("items").EnumerateArray());
         Assert.Single((await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/leads"))).GetProperty("items").EnumerateArray());
     }
 }
