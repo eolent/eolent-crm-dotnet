@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
@@ -44,6 +45,81 @@ public sealed class ContractsTests
         Assert.DoesNotContain(
             (await CrmHost.ReadAsync(await dan.GetAsync("/api/v1/crm/timeline?filter[record]=lead:" + lead))).GetProperty("items").EnumerateArray(),
             static i => i.GetProperty("type").GetString() == "signal");
+    }
+
+    [Fact]
+    [Trait("requirement", "K1")]
+    public async Task The_facade_shows_another_tenant_nothing_and_refuses_to_log_on_a_record_that_does_not_exist()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var lead = (await PostAsync(ann, "/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" })).Body.GetProperty("id").GetGuid();
+        await PostAsync(ann, "/test/crm/log", new { kind = "lead", id = lead, activityKind = "note", subject = "Mine" });
+        var other = host.ClientOfTenantB();
+        Assert.Equal("[]", (await (await other.GetAsync($"/test/crm/timeline?kind=lead&id={lead}&limit=10")).Content.ReadAsStringAsync()).Trim());
+        Assert.Empty((await CrmHost.ReadAsync(await other.GetAsync("/api/v1/crm/timeline?filter[record]=lead:" + lead))).GetProperty("items").EnumerateArray());
+        foreach (var kind in new[] { "lead", "person", "company", "opportunity" })
+        {
+            var status = (int)(await PostAsync(ann, "/test/crm/log", new { kind, id = Guid.NewGuid(), activityKind = "note", subject = "Nobody" })).Response.StatusCode;
+            Assert.True(status is >= 400 and < 500, kind);
+        }
+    }
+
+    [Fact]
+    [Trait("requirement", "S2")]
+    public async Task A_timeline_of_activities_status_changes_stage_changes_and_signals_with_mixed_times_pages_in_order_without_gaps()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var lead = (await PostAsync(ann, "/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" })).Body.GetProperty("id").GetGuid();
+        await PostAsync(ann, "/api/v1/crm/signals", new { kind = "signed-up", externalId = "old", leadId = lead, occurredAt = "2020-01-01T10:00:00Z" });
+        await PostAsync(ann, "/api/v1/crm/signals", new { kind = "signed-up", externalId = "mid", leadId = lead, occurredAt = "2025-06-01T10:00:00Z" });
+        await PostAsync(ann, "/api/v1/crm/signals", new { kind = "signed-up", externalId = "future", leadId = lead, occurredAt = "2031-01-01T10:00:00Z" });
+        await PostAsync(ann, "/test/crm/log", new { kind = "lead", id = lead, activityKind = "note", subject = "Now" });
+        var leadItems = await PageAsync(ann, "lead:" + lead);
+        Assert.Equal(5, leadItems.Count);
+        Assert.Equal(3, leadItems.Count(static i => i.Type == "signal"));
+        Assert.Equal("signal", leadItems[0].Type);
+        Assert.Equal("signal", leadItems[^1].Type);
+
+        var company = await host.CreateCompanyAsync("Acme");
+        var (_, deal) = await PostAsync(ann, "/api/v1/crm/opportunities", new { name = "Deal", companyId = company, value = 100, currency = "EUR" });
+        var id = deal.GetProperty("id").GetGuid();
+        var pipelines = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/pipelines"))).GetProperty("items").EnumerateArray().Single(static p => p.GetProperty("name").GetString() == "sales");
+        var qualified = pipelines.GetProperty("stages").EnumerateArray().Single(static s => s.GetProperty("name").GetString() == "qualified").GetProperty("id").GetGuid();
+        using (var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/crm/opportunities/{id}/actions/set-stage") { Content = CrmHost.Json(new { stageId = qualified }) })
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", "\"" + deal.GetProperty("version").GetString() + "\"");
+            Assert.Equal(HttpStatusCode.OK, (await ann.SendAsync(request)).StatusCode);
+        }
+
+        await PostAsync(ann, "/test/crm/log", new { kind = "opportunity", id, activityKind = "note", subject = "On the deal" });
+        var dealItems = await PageAsync(ann, "opportunity:" + id);
+        Assert.Contains(dealItems, static i => i.Type == "opportunityStage");
+        Assert.Contains(dealItems, static i => i.Type == "activity");
+
+        static void InOrder(System.Collections.Generic.List<(string Type, Guid Id, DateTimeOffset At)> items)
+        {
+            Assert.Equal(items.Count, items.Select(static i => i.Id).Distinct().Count());
+            Assert.Equal(items.OrderByDescending(static i => i.At).Select(static i => i.At), items.Select(static i => i.At));
+        }
+
+        InOrder(leadItems);
+        InOrder(dealItems);
+    }
+
+    private static async Task<System.Collections.Generic.List<(string Type, Guid Id, DateTimeOffset At)>> PageAsync(HttpClient client, string record)
+    {
+        var all = new System.Collections.Generic.List<(string, Guid, DateTimeOffset)>();
+        string? cursor = null;
+        do
+        {
+            var page = await CrmHost.ReadAsync(await client.GetAsync($"/api/v1/crm/timeline?filter[record]={record}&limit=2" + (cursor is null ? string.Empty : "&cursor=" + Uri.EscapeDataString(cursor))));
+            all.AddRange(page.GetProperty("items").EnumerateArray().Select(static i => (i.GetProperty("type").GetString()!, i.GetProperty("id").GetGuid(), i.GetProperty("at").GetDateTimeOffset())));
+            cursor = page.TryGetProperty("nextCursor", out var next) && next.ValueKind == JsonValueKind.String ? next.GetString() : null;
+        }
+        while (cursor is not null);
+        return all;
     }
 
     [Fact]
