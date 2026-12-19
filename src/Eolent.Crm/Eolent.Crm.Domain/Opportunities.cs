@@ -133,6 +133,9 @@ public sealed class Opportunity : ITenantScoped, IVersioned
     /// <summary>The lost reason code, set while the stage is lost.</summary>
     public string? LostReason { get; set; }
 
+    /// <summary>When the opportunity was erased on a data-protection request (PRD D1), or null.</summary>
+    public DateTimeOffset? ErasedAt { get; set; }
+
     /// <summary>When the opportunity was won or lost; cleared by a reopening (PRD O3).</summary>
     public DateTimeOffset? ClosedAt { get; set; }
 

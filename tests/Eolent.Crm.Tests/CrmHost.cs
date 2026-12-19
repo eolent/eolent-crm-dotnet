@@ -126,7 +126,7 @@ public sealed class CrmHost : IAsyncDisposable
         builder.Services.AddSingleton<ITenantDirectory>(new Tenants());
         builder.Services.AddEolentAuthorization();
         var grants = new InMemoryGrantStore();
-        grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Signals", "Crm.Signals.Record", "Crm.Signals.Read", "Crm.Rules", "Crm.Rules.Manage", "Crm.Consent", "Crm.Consent.Read", "Crm.Consent.Manage", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
+        grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Signals", "Crm.Signals.Record", "Crm.Signals.Read", "Crm.Rules", "Crm.Rules.Manage", "Crm.Erase", "Crm.Consent", "Crm.Consent.Read", "Crm.Consent.Manage", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
         grants.Set(Bob, ConformanceFixture.TenantA, false, "Crm.Leads", "Crm.Leads.Read", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Email", "Crm.Email.Send");
         grants.Set(Carol, ConformanceFixture.TenantA, false);
         grants.Set(Dan, ConformanceFixture.TenantA, false, "Crm.Activities", "Crm.Activities.Read", "Crm.Email", "Crm.Email.Read");
@@ -189,6 +189,50 @@ public sealed class CrmHost : IAsyncDisposable
     public Task<int> CountPeopleByEmailAsync(string email) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPersonLookup>().SearchAsync(email, 20, true, CancellationToken.None)).Count(p => string.Equals(p.Email, email, StringComparison.OrdinalIgnoreCase)));
 
     public Task<Guid> CreatePersonAsync(string first, string last, string? email = null) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson(first, last, null, email), CancellationToken.None)).Id);
+
+    /// <summary>Stores a logged message (with an email activity linked to the leads) that two leads are on, as a mailbox import would.</summary>
+    public Task<Guid> AddSharedMessageAsync(Guid leadA, string addressA, Guid leadB, string addressB) => InScopeAsync(async sp =>
+    {
+        var store = sp.GetRequiredService<IEmailStore>();
+        var activities = sp.GetRequiredService<IActivityStore>();
+        var thread = new Eolent.Crm.Domain.EmailThread { Id = Guid.NewGuid(), ThreadKey = "t-" + Guid.NewGuid().ToString("N") };
+        store.Add(thread);
+        var activity = new Eolent.Crm.Domain.Activity { Id = Guid.NewGuid(), Kind = "email", Subject = "Offer", SearchKey = "offer", Body = "Secret body", At = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+        var message = new Eolent.Crm.Domain.EmailMessage { Id = Guid.NewGuid(), ThreadId = thread.Id, MessageId = "<" + Guid.NewGuid().ToString("N") + "@x>", Direction = "outbound", SentAt = DateTimeOffset.UtcNow, Subject = "Offer", Body = "Secret body", AttachmentsJson = "[\"plan.pdf\"]", ParticipantCount = 2, ActivityId = activity.Id };
+        activity.EmailMessageId = message.Id;
+        store.Add(message);
+        store.Add(new Eolent.Crm.Domain.EmailParticipant { Id = Guid.NewGuid(), MessageId = message.Id, Role = "to", Address = addressA, AddressKey = addressA, LeadId = leadA });
+        store.Add(new Eolent.Crm.Domain.EmailParticipant { Id = Guid.NewGuid(), MessageId = message.Id, Role = "to", Address = addressB, AddressKey = addressB, LeadId = leadB });
+        activities.Add(activity);
+        foreach (var lead in new[] { leadA, leadB })
+        {
+            activities.Add(new Eolent.Crm.Domain.ActivityLink { Id = Guid.NewGuid(), ActivityId = activity.Id, RecordKind = "lead", RecordId = lead, RecordKey = "lead:" + lead.ToString("D") });
+        }
+
+        await sp.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        return message.Id;
+    });
+
+    public Task<(string? Subject, string? Body, int Participants)> ReadMessageAsync(Guid id) => InScopeAsync(async sp =>
+    {
+        var store = sp.GetRequiredService<IEmailStore>();
+        var message = await store.GetMessageAsync(id, CancellationToken.None);
+        return (message?.Subject, message?.Body, (await store.GetParticipantsAsync(id, CancellationToken.None)).Count);
+    });
+
+    public Task<(string Subject, string? Body)> ReadActivityOfMessageAsync(Guid messageId) => InScopeAsync(async sp =>
+    {
+        var message = await sp.GetRequiredService<IEmailStore>().GetMessageAsync(messageId, CancellationToken.None);
+        var activity = await sp.GetRequiredService<IActivityStore>().GetAsync(message!.ActivityId!.Value, CancellationToken.None);
+        return (activity!.Subject, activity.Body);
+    });
+
+    /// <summary>Runs what the subscriber of <c>parties.person.erased</c> and <c>parties.company.erased</c> runs.</summary>
+    public Task ErasePartyAsync(string kind, Guid id) => InScopeAsync(async sp =>
+    {
+        await sp.GetRequiredService<ErasureService>().ErasePartyAsync(kind, id, CancellationToken.None);
+        return 0;
+    });
 
     public Task<int> RunRemindersAsync() => InScopeAsync(sp => sp.GetRequiredService<ActivityService>().RunRemindersAsync(sp.GetRequiredService<IActivityReminders>(), 100, CancellationToken.None));
 

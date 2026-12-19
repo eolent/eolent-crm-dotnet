@@ -679,3 +679,73 @@ public sealed class EfConsentStore(EolentDbContext context) : IConsentStore
     public void Remove(Suppression suppression) => context.Set<Suppression>().Remove(suppression);
 }
 
+/// <summary>The tracked rows erasure changes (PRD D1 to D4).</summary>
+public sealed class EfErasureStore(EolentDbContext context) : IErasureStore
+{
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Signal>> GetSignalsAsync(string recordKind, Guid recordId, CancellationToken cancellationToken)
+    {
+        var signals = context.Set<Signal>().AsQueryable();
+        signals = recordKind switch
+        {
+            RecordKinds.Lead => signals.Where(s => s.LeadId == recordId),
+            RecordKinds.Person => signals.Where(s => s.PersonId == recordId),
+            _ => signals.Where(s => s.CompanyId == recordId),
+        };
+        return await signals.ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ConsentRecord>> GetConsentAsync(string addressKey, CancellationToken cancellationToken)
+        => await context.Set<ConsentRecord>().Where(r => r.AddressKey == addressKey).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public Task<Suppression?> GetSuppressionAsync(string addressKey, CancellationToken cancellationToken) => context.Set<Suppression>().SingleOrDefaultAsync(s => s.AddressKey == addressKey, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<EmailParticipant>> GetParticipantsAsync(string recordKind, Guid recordId, string? addressKey, CancellationToken cancellationToken)
+    {
+        var participants = context.Set<EmailParticipant>().AsQueryable();
+        participants = recordKind == RecordKinds.Lead
+            ? participants.Where(p => p.LeadId == recordId || (addressKey != null && p.AddressKey == addressKey))
+            : participants.Where(p => p.PersonId == recordId);
+        return await participants.ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<EmailMessage>> GetMessagesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+        => await context.Set<EmailMessage>().Where(m => ids.Contains(m.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public Task<int> CountParticipantsAsync(Guid messageId, CancellationToken cancellationToken) => context.Set<EmailParticipant>().CountAsync(p => p.MessageId == messageId, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Activity>> GetActivitiesOnlyLinkedToAsync(string recordKind, Guid recordId, CancellationToken cancellationToken)
+    {
+        var ids = await context.Set<ActivityLink>().Where(l => l.RecordKind == recordKind && l.RecordId == recordId).Select(static l => l.ActivityId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var shared = await context.Set<ActivityLink>().Where(l => ids.Contains(l.ActivityId) && !(l.RecordKind == recordKind && l.RecordId == recordId)).Select(static l => l.ActivityId).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var only = ids.Except(shared).ToList();
+        return await context.Set<Activity>().Where(a => only.Contains(a.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Activity>> GetActivitiesOfMessagesAsync(IReadOnlyCollection<Guid> messageIds, CancellationToken cancellationToken)
+        => await context.Set<Activity>().Where(a => a.EmailMessageId != null && messageIds.Contains(a.EmailMessageId.Value)).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<OpportunityContact>> GetContactsAsync(Guid opportunityId, CancellationToken cancellationToken)
+        => await context.Set<OpportunityContact>().Where(c => c.OpportunityId == opportunityId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<OpportunityDocument>> GetDocumentsAsync(Guid opportunityId, CancellationToken cancellationToken)
+        => await context.Set<OpportunityDocument>().Where(d => d.OpportunityId == opportunityId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public void Remove(object entity) => context.Remove(entity);
+}
+

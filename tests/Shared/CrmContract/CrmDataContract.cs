@@ -426,4 +426,76 @@ public abstract class CrmDataContract
         await consent.UnsubscribeAsync("eve@example.test", CancellationToken.None);
         Assert.Single((await consent.ListSuppressionsAsync(null, 10, null, CancellationToken.None)).Items);
     }
+
+    [Fact]
+    [Trait("requirement", "D4")]
+    public async Task Erasing_two_leads_that_share_a_message_removes_their_rows_and_then_the_text_and_frees_the_address()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        Guid eve;
+        Guid bob;
+        Guid message;
+        await using (var scope = host.CreateAsyncScope())
+        {
+            var sp = scope.ServiceProvider;
+            var leads = sp.GetRequiredService<LeadService>();
+            eve = await leads.CreateLeadAsync(new NewLead("Eve Adams", "eve@example.test"), CancellationToken.None);
+            bob = await leads.CreateLeadAsync(new NewLead("Bob Brown", "bob@example.test"), CancellationToken.None);
+            var mail = sp.GetRequiredService<IEmailStore>();
+            var activities = sp.GetRequiredService<IActivityStore>();
+            var now = DateTimeOffset.UtcNow;
+            var thread = new EmailThread { Id = Guid.NewGuid(), ThreadKey = "t-" + Guid.NewGuid().ToString("N") };
+            mail.Add(thread);
+            var activity = new Activity { Id = Guid.NewGuid(), Kind = "email", Subject = "Offer", SearchKey = "offer", Body = "Secret", At = now, CreatedAt = now, UpdatedAt = now };
+            var logged = new EmailMessage { Id = Guid.NewGuid(), ThreadId = thread.Id, MessageId = "<" + Guid.NewGuid().ToString("N") + "@x>", Direction = "outbound", SentAt = now, Subject = "Offer", Body = "Secret", ParticipantCount = 2, ActivityId = activity.Id };
+            activity.EmailMessageId = logged.Id;
+            message = logged.Id;
+            mail.Add(logged);
+            mail.Add(new EmailParticipant { Id = Guid.NewGuid(), MessageId = message, Role = "to", Address = "eve@example.test", AddressKey = "eve@example.test", LeadId = eve });
+            mail.Add(new EmailParticipant { Id = Guid.NewGuid(), MessageId = message, Role = "to", Address = "bob@example.test", AddressKey = "bob@example.test", LeadId = bob });
+            activities.Add(activity);
+            foreach (var lead in new[] { eve, bob })
+            {
+                activities.Add(new ActivityLink { Id = Guid.NewGuid(), ActivityId = activity.Id, RecordKind = RecordKinds.Lead, RecordId = lead, RecordKey = RecordKinds.Key(RecordKinds.Lead, lead, null, null, null) });
+            }
+
+            await sp.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        }
+
+        await Scoped(host, async s =>
+        {
+            await s.GetRequiredService<ErasureService>().EraseLeadAsync(eve, CancellationToken.None);
+            return 0;
+        });
+        await Scoped(host, async s =>
+        {
+            var stored = await s.GetRequiredService<IEmailStore>().GetMessageAsync(message, CancellationToken.None);
+            Assert.Equal("Secret", stored!.Body);
+            Assert.Equal(1, stored.ParticipantCount);
+            return 0;
+        });
+        await Scoped(host, async s =>
+        {
+            await s.GetRequiredService<ErasureService>().EraseLeadAsync(bob, CancellationToken.None);
+            return 0;
+        });
+        await Scoped(host, async s =>
+        {
+            var email = s.GetRequiredService<IEmailStore>();
+            var stored = await email.GetMessageAsync(message, CancellationToken.None);
+            Assert.Null(stored!.Body);
+            Assert.Null(stored.Subject);
+            Assert.Empty(await email.GetParticipantsAsync(message, CancellationToken.None));
+            Assert.Equal("[erased]", (await s.GetRequiredService<ILeadStore>().GetAsync(bob, CancellationToken.None))!.Name);
+            return 0;
+        });
+        Assert.NotEqual(Guid.Empty, await Scoped(host, s => s.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("Eve Again", "eve@example.test"), CancellationToken.None)));
+    }
+
+    private static async Task<T> Scoped<T>(ServiceProvider host, Func<IServiceProvider, Task<T>> work)
+    {
+        await using var scope = host.CreateAsyncScope();
+        return await work(scope.ServiceProvider);
+    }
 }

@@ -83,6 +83,15 @@ public static class CrmEvents
     /// <summary>A lead was converted to a person, and maybe a company and an opportunity (ids only).</summary>
     public const string LeadConverted = "crm.lead.converted";
 
+    /// <summary>A lead was erased on a data-protection request (PRD D1).</summary>
+    public const string LeadErased = "crm.lead.erased";
+
+    /// <summary>An opportunity was erased on a data-protection request (PRD D1).</summary>
+    public const string OpportunityErased = "crm.opportunity.erased";
+
+    /// <summary>What the module kept about an erased Parties person or company was erased (PRD D2).</summary>
+    public const string PartyErased = "crm.party.erased";
+
     /// <summary>A signal was recorded (ids and the kind only, never its data).</summary>
     public const string SignalRecorded = "crm.signal.recorded";
 

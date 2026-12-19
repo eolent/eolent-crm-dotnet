@@ -28,6 +28,9 @@ public sealed class CrmModule : EolentModule
         services.TryAddScoped<ILeadStore, EfLeadStore>();
         services.TryAddScoped<LeadService>();
         services.TryAddScoped<LeadConversionService>();
+        services.TryAddScoped<IErasureStore, EfErasureStore>();
+        services.TryAddScoped<ErasureService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Eolent.Kernel.Outbox.IEventSubscriber, PartyErasedSubscriber>());
         services.TryAddScoped<IConsentStore, EfConsentStore>();
         services.TryAddScoped<ConsentService>();
         services.AddDataProtection();
