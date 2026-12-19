@@ -69,8 +69,10 @@ public sealed partial class ConsentService(IConsentStore store, ICallerAccessor 
 {
     private const string Module = "crm";
 
-    /// <summary>Records consent or another lawful basis for an address and purpose (PRD C1); a new record, never a change.</summary>
-    public async Task<ConsentRecord> RecordAsync(NewConsent request, CancellationToken cancellationToken)
+    /// <summary>Checks a consent request the way <see cref="RecordAsync"/> does and writes nothing, so a caller can refuse a bad one before it does anything else.</summary>
+    public static void Validate(NewConsent request) => Check(request);
+
+    private static (string Key, string Purpose, string Basis, string? Source) Check(NewConsent request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var key = CheckAddress(request.Address);
@@ -82,6 +84,13 @@ public sealed partial class ConsentService(IConsentStore store, ICallerAccessor 
             throw new EolentValidationException([ValidationItem.Invalid(ConsentBases.All.Contains(basis) ? "source" : "basis")]);
         }
 
+        return (key, purpose, basis, source);
+    }
+
+    /// <summary>Records consent or another lawful basis for an address and purpose (PRD C1); a new record, never a change.</summary>
+    public async Task<ConsentRecord> RecordAsync(NewConsent request, CancellationToken cancellationToken)
+    {
+        var (key, purpose, basis, source) = Check(request);
         var record = new ConsentRecord { Id = ids.NewId(), AddressKey = key, Purpose = purpose, Basis = basis, GivenAt = request.GivenAt ?? time.GetUtcNow(), Source = source };
         store.Add(record);
         audit.RecordAction(Module, "ConsentRecord", record.Id.ToString(), "record");

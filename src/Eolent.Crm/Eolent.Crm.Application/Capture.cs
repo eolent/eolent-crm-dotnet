@@ -51,6 +51,9 @@ public sealed class CaptureService(LeadService leads, ILeadStore leadStore, Acti
             {
                 throw new EolentValidationException([ValidationItem.Invalid("/consent")]);
             }
+
+            // A bad consent is refused before the lead is written, so a failed call leaves nothing behind.
+            ConsentService.Validate(new NewConsent(request.Email, purpose, basis, null, "capture"));
         }
 
         Guid leadId;

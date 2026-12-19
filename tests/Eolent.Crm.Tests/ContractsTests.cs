@@ -110,6 +110,8 @@ public sealed class ContractsTests
         }
 
         var first = await Once("/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" });
+        var replay = await Once("/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" });
+        Assert.Equal(first, replay);
         key = Guid.NewGuid().ToString();
         var second = await Once("/api/v1/crm/activities", new { kind = "note", subject = "Once", ownerId = CrmHost.Ann, links = new[] { new { kind = "lead", recordId = first.Id } } });
         var again = await Once("/api/v1/crm/activities", new { kind = "note", subject = "Once", ownerId = CrmHost.Ann, links = new[] { new { kind = "lead", recordId = first.Id } } });
