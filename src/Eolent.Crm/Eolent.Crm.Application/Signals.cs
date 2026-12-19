@@ -234,11 +234,31 @@ public sealed class SignalService(
 }
 
 /// <summary>What other modules use of the CRM (PRD K1): the operations of the Contracts over the module's own services.</summary>
-public sealed class CrmFacade(LeadService leads, SignalService signals) : ICrm
+public sealed class CrmFacade(LeadService leads, SignalService signals, ActivityService activities) : ICrm
 {
     /// <inheritdoc />
     public Task<Guid> CreateLeadAsync(NewLead lead, CancellationToken cancellationToken) => leads.CreateLeadAsync(lead, cancellationToken);
 
     /// <inheritdoc />
     public async Task<Guid> RecordSignalAsync(NewSignal signal, CancellationToken cancellationToken) => (await signals.RecordAsync(signal, cancellationToken).ConfigureAwait(false)).Signal.Id;
+
+    /// <inheritdoc />
+    public async Task<Guid> LogActivityAsync(CrmRecordRef record, string kind, string subject, string? body, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        return (await activities.CreateAsync(new NewActivity(kind, subject, body, Links: [new LinkInput(record.Kind, record.Id)]), cancellationToken).ConfigureAwait(false)).Activity.Id;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<CrmTimelineEntry>> GetTimelineAsync(CrmRecordRef record, int limit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (record.Kind is not (RecordKinds.Lead or RecordKinds.Person or RecordKinds.Company or RecordKinds.Opportunity) || limit is < 1 or > 100)
+        {
+            throw new Eolent.Kernel.Errors.EolentValidationException([Eolent.Kernel.Errors.ValidationItem.Invalid(limit is < 1 or > 100 ? "limit" : "record")]);
+        }
+
+        var page = await activities.TimelineAsync(RecordKinds.Key(record.Kind, record.Id, null, null, null), limit, null, cancellationToken).ConfigureAwait(false);
+        return [.. page.Items.Select(static i => new CrmTimelineEntry(i.Type, i.Id, i.At, i.Kind, i.Subject))];
+    }
 }

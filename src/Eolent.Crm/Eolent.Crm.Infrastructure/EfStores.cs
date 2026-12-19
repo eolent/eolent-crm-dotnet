@@ -319,7 +319,7 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
                 if (before is not null)
                 {
                     var (at, id, rank) = (before.At, before.Id, before.Rank);
-                    changes = rank == 0 ? changes.Where(c => c.At <= at) : changes.Where(c => c.At < at || (c.At == at && c.Id.CompareTo(id) < 0));
+                    changes = rank < 1 ? changes.Where(c => c.At <= at) : rank == 1 ? changes.Where(c => c.At < at || (c.At == at && c.Id.CompareTo(id) < 0)) : changes.Where(c => c.At < at);
                 }
 
                 foreach (var c in await changes.OrderByDescending(static c => c.At).ThenByDescending(static c => c.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false))
@@ -333,12 +333,33 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
                 if (before is not null)
                 {
                     var (at, id, rank) = (before.At, before.Id, before.Rank);
-                    changes = rank == 0 ? changes.Where(c => c.ChangedAt <= at) : changes.Where(c => c.ChangedAt < at || (c.ChangedAt == at && c.Id.CompareTo(id) < 0));
+                    changes = rank < 2 ? changes.Where(c => c.ChangedAt <= at) : rank == 2 ? changes.Where(c => c.ChangedAt < at || (c.ChangedAt == at && c.Id.CompareTo(id) < 0)) : changes.Where(c => c.ChangedAt < at);
                 }
 
                 foreach (var c in await changes.OrderByDescending(static c => c.ChangedAt).ThenByDescending(static c => c.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false))
                 {
                     items.Add(new TimelineItem("opportunityStage", c.Id, c.ChangedAt, null, null, c.FromStageId?.ToString(), c.ToStageId.ToString(), c.LostReason, c.ChangedBy));
+                }
+            }
+
+            if (parts[0] is RecordKinds.Lead or RecordKinds.Person or RecordKinds.Company)
+            {
+                // A signal is a fact about the record (PRD S2); its data is never part of the timeline.
+                var signals = parts[0] switch
+                {
+                    RecordKinds.Lead => context.Set<Signal>().AsNoTracking().Where(s => s.LeadId == recordId),
+                    RecordKinds.Person => context.Set<Signal>().AsNoTracking().Where(s => s.PersonId == recordId),
+                    _ => context.Set<Signal>().AsNoTracking().Where(s => s.CompanyId == recordId),
+                };
+                if (before is not null)
+                {
+                    var (at, id, rank) = (before.At, before.Id, before.Rank);
+                    signals = rank < 3 ? signals.Where(s => s.OccurredAt <= at) : signals.Where(s => s.OccurredAt < at || (s.OccurredAt == at && s.Id.CompareTo(id) < 0));
+                }
+
+                foreach (var s in await signals.OrderByDescending(static s => s.OccurredAt).ThenByDescending(static s => s.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    items.Add(new TimelineItem("signal", s.Id, s.OccurredAt, s.Kind, null, null, null, null, s.RecordedBy));
                 }
             }
         }

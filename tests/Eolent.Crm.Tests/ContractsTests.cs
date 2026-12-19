@@ -1,0 +1,88 @@
+using System;
+using System.Net;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace Eolent.Crm.Tests;
+
+/// <summary>What other modules use of the CRM (PRD K1, S2, A5).</summary>
+public sealed class ContractsTests
+{
+    private static async Task<(HttpResponseMessage Response, JsonElement Body)> PostAsync(HttpClient client, string url, object body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = CrmHost.Json(body) };
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var response = await client.SendAsync(request);
+        return (response, await CrmHost.ReadAsync(response));
+    }
+
+    [Fact]
+    [Trait("requirement", "K1")]
+    public async Task Another_module_logs_an_activity_and_reads_the_timeline_of_a_record_with_a_signal_on_it()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var lead = (await PostAsync(ann, "/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" })).Body.GetProperty("id").GetGuid();
+        var (logged, _) = await PostAsync(ann, "/test/crm/log", new { kind = "lead", id = lead, activityKind = "note", subject = "Seen at the fair" });
+        Assert.Equal(HttpStatusCode.OK, logged.StatusCode);
+        await PostAsync(ann, "/api/v1/crm/signals", new { kind = "signed-up", externalId = "s1", leadId = lead, data = new { secret = "x" } });
+        var timeline = await ann.GetAsync($"/test/crm/timeline?kind=lead&id={lead}&limit=10");
+        Assert.Equal(HttpStatusCode.OK, timeline.StatusCode);
+        var text = await timeline.Content.ReadAsStringAsync();
+        Assert.Contains("Seen at the fair", text, StringComparison.Ordinal);
+        Assert.Contains("\"type\":\"signal\"", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", text, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"/test/crm/timeline?kind=nope&id={lead}&limit=10")).StatusCode);
+        var viaHttp = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/timeline?filter[record]=lead:" + lead))).GetProperty("items");
+        Assert.Contains(viaHttp.EnumerateArray(), static i => i.GetProperty("type").GetString() == "signal");
+    }
+
+    [Fact]
+    [Trait("requirement", "S2")]
+    public async Task Signals_and_status_changes_at_the_same_time_page_without_gaps_or_repeats()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var lead = (await PostAsync(ann, "/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" })).Body.GetProperty("id").GetGuid();
+        for (var i = 0; i < 4; i++)
+        {
+            await PostAsync(ann, "/api/v1/crm/signals", new { kind = "signed-up", externalId = "s" + i, leadId = lead });
+        }
+
+        var seen = new System.Collections.Generic.List<Guid>();
+        string? cursor = null;
+        do
+        {
+            var page = await CrmHost.ReadAsync(await ann.GetAsync($"/api/v1/crm/timeline?filter[record]=lead:{lead}&limit=2" + (cursor is null ? string.Empty : "&cursor=" + Uri.EscapeDataString(cursor))));
+            foreach (var item in page.GetProperty("items").EnumerateArray())
+            {
+                seen.Add(item.GetProperty("id").GetGuid());
+            }
+
+            cursor = page.TryGetProperty("nextCursor", out var next) && next.ValueKind == JsonValueKind.String ? next.GetString() : null;
+        }
+        while (cursor is not null);
+        Assert.Equal(seen.Count, new System.Collections.Generic.HashSet<Guid>(seen).Count);
+        Assert.Equal(5, seen.Count);
+    }
+
+    [Fact]
+    [Trait("requirement", "AU2")]
+    public async Task A_tenant_sees_none_of_the_leads_signals_or_rules_of_another()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var other = host.ClientOfTenantB();
+        var lead = (await PostAsync(ann, "/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" })).Body.GetProperty("id").GetGuid();
+        await PostAsync(ann, "/api/v1/crm/signals", new { kind = "signed-up", externalId = "s1", leadId = lead });
+        await PostAsync(ann, "/api/v1/crm/rules", new { kind = "score", name = "Deployed", condition = new { trigger = "signal" }, action = new { points = 1 } });
+        await PostAsync(ann, "/api/v1/crm/consent", new { address = "eve@example.test", purpose = "newsletter" });
+        Assert.Empty((await CrmHost.ReadAsync(await other.GetAsync("/api/v1/crm/leads"))).GetProperty("items").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync("/api/v1/crm/leads/" + lead)).StatusCode);
+        Assert.Empty((await CrmHost.ReadAsync(await other.GetAsync("/api/v1/crm/signals"))).GetProperty("items").EnumerateArray());
+        Assert.Empty((await CrmHost.ReadAsync(await other.GetAsync("/api/v1/crm/rules"))).GetProperty("items").EnumerateArray());
+        Assert.Empty((await CrmHost.ReadAsync(await other.GetAsync("/api/v1/crm/consent?address=eve@example.test"))).GetProperty("items").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(other, $"/api/v1/crm/leads/{lead}/actions/erase", new { })).Response.StatusCode);
+    }
+}

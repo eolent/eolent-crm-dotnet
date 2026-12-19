@@ -23,7 +23,7 @@ namespace Eolent.Crm.Application;
 /// <summary>The position after which the next page starts: activities and timelines sort by time, newest first.</summary>
 /// <param name="At">The time of the last item.</param>
 /// <param name="Id">The id of the last item.</param>
-/// <param name="Rank">In a timeline the source of the last item (activity 0, status change 1, stage change 2): items of one time are ordered by source, then by the order the database gives within it, so a page boundary is exact on every provider.</param>
+/// <param name="Rank">In a timeline the source of the last item (activity 0, status change 1, stage change 2, signal 3): items of one time are ordered by source, then by the order the database gives within it, so a page boundary is exact on every provider.</param>
 public sealed record ActivityPosition(DateTimeOffset At, Guid Id, int Rank = 0);
 
 /// <summary>What a list of activities is narrowed by.</summary>
@@ -68,7 +68,7 @@ public sealed record NewActivity(
 public sealed record ActivityView(Activity Activity, IReadOnlyList<ActivityLink> Links, IReadOnlyList<ActivityAttendee> Attendees);
 
 /// <summary>One item of a timeline (PRD A5).</summary>
-/// <param name="Type"><c>activity</c>, <c>leadStatus</c> or <c>opportunityStage</c>.</param>
+/// <param name="Type"><c>activity</c>, <c>leadStatus</c>, <c>opportunityStage</c> or <c>signal</c>.</param>
 /// <param name="Id">The id of the activity or the change.</param>
 /// <param name="At">When it happened.</param>
 /// <param name="Kind">For an activity its kind.</param>
@@ -80,7 +80,7 @@ public sealed record ActivityView(Activity Activity, IReadOnlyList<ActivityLink>
 public sealed record TimelineItem(string Type, Guid Id, DateTimeOffset At, string? Kind, string? Subject, string? From, string? To, string? Reason, Guid? By)
 {
     /// <summary>The source of the item, for the order of items of one time.</summary>
-    public int Rank => Type switch { "activity" => 0, "leadStatus" => 1, _ => 2 };
+    public int Rank => Type switch { "activity" => 0, "leadStatus" => 1, "opportunityStage" => 2, _ => 3 };
 }
 
 /// <summary>A page of a timeline, newest first.</summary>

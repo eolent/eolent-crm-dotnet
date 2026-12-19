@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -27,6 +28,19 @@ public sealed record NewLead(string? Name, string? Email, string? Phone = null, 
 /// <param name="Data">A JSON object of at most 4 KiB; keep personal data out of it.</param>
 public sealed record NewSignal(string? Kind, string? ExternalId, DateTimeOffset? OccurredAt = null, Guid? LeadId = null, Guid? PersonId = null, Guid? CompanyId = null, string? Email = null, System.Text.Json.JsonElement? Data = null);
 
+/// <summary>A record of the CRM or Parties an activity or a timeline belongs to (PRD K1).</summary>
+/// <param name="Kind"><c>lead</c>, <c>person</c>, <c>company</c> or <c>opportunity</c>.</param>
+/// <param name="Id">The record.</param>
+public sealed record CrmRecordRef(string Kind, Guid Id);
+
+/// <summary>One line of a record's timeline (PRD K1, A5): never an address, body or signal data.</summary>
+/// <param name="Type"><c>activity</c>, <c>leadStatus</c>, <c>opportunityStage</c> or <c>signal</c>.</param>
+/// <param name="Id">The id of the activity, change or signal.</param>
+/// <param name="At">When it happened.</param>
+/// <param name="Kind">For an activity its kind, for a signal its kind.</param>
+/// <param name="Subject">For an activity its subject.</param>
+public sealed record CrmTimelineEntry(string Type, Guid Id, DateTimeOffset At, string? Kind, string? Subject);
+
 /// <summary>
 /// What other modules may use of the CRM (PRD K1, ADR 0009): the module is an optional dependency (ADR 0023), so a module that offers leads works without it. More operations (signals, profiles,
 /// activities, the timeline) follow with the steps of the plan that build them.
@@ -38,4 +52,10 @@ public interface ICrm
 
     /// <summary>Records a signal (PRD S1) and returns its id; a repeat of a kind and external id returns the id of the signal recorded the first time and writes nothing. A kind the tenant does not have is refused (S4).</summary>
     Task<Guid> RecordSignalAsync(NewSignal signal, CancellationToken cancellationToken);
+
+    /// <summary>Logs a <c>call</c>, <c>meeting</c>, <c>task</c> or <c>note</c> on a record (PRD K1, A1) and returns its id; the caller owns it. The record has to exist.</summary>
+    Task<Guid> LogActivityAsync(CrmRecordRef record, string kind, string subject, string? body, CancellationToken cancellationToken);
+
+    /// <summary>The newest items of a record's timeline (PRD K1, A5), at most <paramref name="limit"/> (1 to 100), newest first, for a module to show on its own record page.</summary>
+    Task<IReadOnlyList<CrmTimelineEntry>> GetTimelineAsync(CrmRecordRef record, int limit, CancellationToken cancellationToken);
 }
