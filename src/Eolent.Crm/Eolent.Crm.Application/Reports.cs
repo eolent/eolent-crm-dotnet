@@ -213,7 +213,7 @@ public sealed class ReportService(IReportStore store, ISettings settings, ITenan
         var limit = now.AddDays(-days);
         var rows = await store.GetStaleOpportunitiesAsync(filter, now, limit, ReportLimits.StaleDeals + 1, cancellationToken).ConfigureAwait(false);
         var items = rows.Take(ReportLimits.StaleDeals).Select(o => new StaleDeal(o.Id, o.Name, o.OwnerId, o.PipelineId, o.StageId, !o.HasNextStep, (o.LastActivityAt ?? o.CreatedAt) < limit, o.LastActivityAt));
-        return new StaleReport([.. items.OrderBy(static d => d.LastActivityAt ?? DateTimeOffset.MinValue).ThenBy(static d => d.Id)], rows.Count > ReportLimits.StaleDeals);
+        return new StaleReport([.. items], rows.Count > ReportLimits.StaleDeals);
     }
 
     /// <summary>Q7: how many profiles entered each lifecycle stage in the range and the median days between consecutive stages.</summary>

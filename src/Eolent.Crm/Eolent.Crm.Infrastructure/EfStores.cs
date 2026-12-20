@@ -929,11 +929,11 @@ public sealed class EfReportStore(EolentDbContext context) : IReportStore
     /// <inheritdoc />
     public async Task<IReadOnlyList<ReportStaleRow>> GetStaleOpportunitiesAsync(ReportFilter filter, DateTimeOffset now, DateTimeOffset staleBefore, int max, CancellationToken cancellationToken)
     {
-        var links = context.Set<ActivityLink>().AsNoTracking().Where(l => l.RecordKind == RecordKinds.Opportunity);
+        var openDeals = context.Set<Opportunity>().AsNoTracking().Where(o => o.ErasedAt == null && o.ClosedAt == null && (filter.OwnerId == null || o.OwnerId == filter.OwnerId) && (filter.PipelineId == null || o.PipelineId == filter.PipelineId) && (filter.Source == null || o.Source == filter.Source));
+        var links = context.Set<ActivityLink>().AsNoTracking().Where(l => l.RecordKind == RecordKinds.Opportunity && openDeals.Any(o => o.Id == l.RecordId));
         var steps = context.Set<Activity>().AsNoTracking().Where(EfActivityStore.OpenStep(now));
         var past = context.Set<Activity>().AsNoTracking().Where(a => a.At <= now);
-        var candidates = context.Set<Opportunity>().AsNoTracking()
-            .Where(o => o.ErasedAt == null && o.ClosedAt == null && (filter.OwnerId == null || o.OwnerId == filter.OwnerId) && (filter.PipelineId == null || o.PipelineId == filter.PipelineId) && (filter.Source == null || o.Source == filter.Source))
+        var candidates = openDeals
             .Select(o => new
             {
                 o.Id,
