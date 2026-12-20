@@ -65,6 +65,10 @@ public sealed class MailboxTests
         Assert.Equal("INBOX", Assert.Single(shown.GetProperty("folders").EnumerateArray()).GetString());
         var list = await (await ann.GetAsync("/api/v1/crm/mailboxes")).Content.ReadAsStringAsync();
         Assert.Contains(id.ToString(), list, StringComparison.Ordinal);
+        var second = await RegisterAsync(ann, "Support", ["INBOX", "Archive"]);
+        var items = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/mailboxes"))).GetProperty("items").EnumerateArray().ToDictionary(static i => i.GetProperty("id").GetGuid());
+        Assert.Equal(["INBOX"], items[id].GetProperty("folders").EnumerateArray().Select(static f => f.GetString()));
+        Assert.Equal(["Archive", "INBOX"], items[second].GetProperty("folders").EnumerateArray().Select(static f => f.GetString()));
         Assert.DoesNotContain(Password, shown.GetRawText() + list, StringComparison.Ordinal);
         Assert.DoesNotContain("assword\":\"", shown.GetRawText(), StringComparison.Ordinal);
 

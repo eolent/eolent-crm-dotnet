@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Eolent.Crm.Application;
@@ -55,8 +56,11 @@ internal static class MailboxEndpoints
             .Produces(StatusCodes.Status204NoContent);
     }
 
+    private static MailboxResponse Show(Mailbox m, IReadOnlyList<string> folders)
+        => new(m.Id, m.Name, m.Host, m.Port, m.UserName, folders, m.Status, m.PasswordSetAt, m.FailureCount, m.FailedAt, m.LastPolledAt, m.Version, m.CreatedAt, m.UpdatedAt);
+
     private static async Task<MailboxResponse> ShowAsync(Mailbox m, MailboxService service, System.Threading.CancellationToken cancellationToken)
-        => new(m.Id, m.Name, m.Host, m.Port, m.UserName, await service.FolderNamesAsync(m.Id, cancellationToken).ConfigureAwait(false), m.Status, m.PasswordSetAt, m.FailureCount, m.FailedAt, m.LastPolledAt, m.Version, m.CreatedAt, m.UpdatedAt);
+        => Show(m, (await service.FolderNamesAsync([m.Id], cancellationToken).ConfigureAwait(false)).GetValueOrDefault(m.Id) ?? []);
 
     private static Guid ParseId(string text) => Guid.TryParse(text, out var id) ? id : throw EolentException.NotFound();
 
@@ -77,13 +81,9 @@ internal static class MailboxEndpoints
 
     private static async Task<IResult> ListAsync(HttpContext context, MailboxService service)
     {
-        var items = new List<MailboxResponse>();
-        foreach (var mailbox in await service.ListAsync(context.RequestAborted).ConfigureAwait(false))
-        {
-            items.Add(await ShowAsync(mailbox, service, context.RequestAborted).ConfigureAwait(false));
-        }
-
-        return Results.Json(new MailboxListResponse(items));
+        var mailboxes = await service.ListAsync(context.RequestAborted).ConfigureAwait(false);
+        var folders = await service.FolderNamesAsync([.. mailboxes.Select(static m => m.Id)], context.RequestAborted).ConfigureAwait(false);
+        return Results.Json(new MailboxListResponse([.. mailboxes.Select(m => Show(m, folders.GetValueOrDefault(m.Id) ?? []))]));
     }
 
     private static async Task<IResult> CreateAsync(HttpContext context, MailboxService service)

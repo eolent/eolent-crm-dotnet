@@ -989,6 +989,13 @@ public sealed class EfMailboxStore(EolentDbContext context) : IMailboxStore
         => await context.Set<MailboxFolder>().Where(f => f.MailboxId == mailboxId).OrderBy(static f => f.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<string>>> GetFolderNamesAsync(IReadOnlyCollection<Guid> mailboxIds, CancellationToken cancellationToken)
+    {
+        var rows = await context.Set<MailboxFolder>().AsNoTracking().Where(f => mailboxIds.Contains(f.MailboxId)).OrderBy(static f => f.Name).Select(static f => new { f.MailboxId, f.Name }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return rows.GroupBy(static r => r.MailboxId).ToDictionary(static g => g.Key, static g => (IReadOnlyList<string>)[.. g.Select(static r => r.Name)]);
+    }
+
+    /// <inheritdoc />
     public Task<MailboxFolder?> GetFolderAsync(Guid id, CancellationToken cancellationToken) => context.Set<MailboxFolder>().SingleOrDefaultAsync(f => f.Id == id, cancellationToken);
 
     /// <inheritdoc />

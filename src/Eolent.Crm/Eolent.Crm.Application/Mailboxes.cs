@@ -79,6 +79,9 @@ public interface IMailboxStore
     /// <summary>The folders of a mailbox by name.</summary>
     Task<IReadOnlyList<MailboxFolder>> GetFoldersAsync(Guid mailboxId, CancellationToken cancellationToken);
 
+    /// <summary>The names of the folders of all the given mailboxes, in one query.</summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<string>>> GetFolderNamesAsync(IReadOnlyCollection<Guid> mailboxIds, CancellationToken cancellationToken);
+
     /// <summary>One folder, or null.</summary>
     Task<MailboxFolder?> GetFolderAsync(Guid id, CancellationToken cancellationToken);
 
@@ -139,9 +142,8 @@ public sealed class MailboxService(
     public async Task<Mailbox> GetRequiredAsync(Guid id, CancellationToken cancellationToken)
         => await store.GetAsync(id, cancellationToken).ConfigureAwait(false) is { Status: not MailboxStatuses.Removing } mailbox ? mailbox : throw EolentException.NotFound();
 
-    /// <summary>The names of the folders of a mailbox.</summary>
-    public async Task<IReadOnlyList<string>> FolderNamesAsync(Guid id, CancellationToken cancellationToken)
-        => [.. (await store.GetFoldersAsync(id, cancellationToken).ConfigureAwait(false)).Select(static f => f.Name)];
+    /// <summary>The folder names of each of the given mailboxes (one query for all of them).</summary>
+    public Task<IReadOnlyDictionary<Guid, IReadOnlyList<string>>> FolderNamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) => store.GetFolderNamesAsync(ids, cancellationToken);
 
     /// <summary>Registers a mailbox.</summary>
     public async Task<Mailbox> CreateAsync(NewMailbox request, CancellationToken cancellationToken)
@@ -496,11 +498,19 @@ public sealed partial class MailboxPollService(
                 return count;
             }
 
+            var skipped = 0;
             foreach (var item in read.Items)
             {
                 var message = item.Message is { } m && IsValid(m) ? m : null;
+                skipped += message is null ? 1 : 0;
                 await Move(folderId, read.UidValidity, item.Uid, message, mailboxId, cancellationToken).ConfigureAwait(false);
                 count++;
+            }
+
+            if (skipped > 0)
+            {
+                // Only a count: a message that has no sender or recipient, or is over the size limit, is not logged, and nothing of it is kept.
+                LogSkipped(mailboxId, skipped);
             }
 
             if (!read.More)
@@ -541,6 +551,9 @@ public sealed partial class MailboxPollService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Mailbox {MailboxId} could not be read ({Kind})")]
     private partial void LogUnreadable(Guid mailboxId, string kind);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Mailbox {MailboxId}: {Count} message(s) were skipped (no sender or recipient, or too large)")]
+    private partial void LogSkipped(Guid mailboxId, int count);
 
     private static bool IsValid(InboundMailMessage message)
     {
