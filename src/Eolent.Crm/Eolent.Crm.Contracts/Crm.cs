@@ -50,6 +50,35 @@ public sealed record CrmTimelineEntry(string Type, Guid Id, DateTimeOffset At, s
 /// <param name="Score">The sum of the live score entries.</param>
 public sealed record CrmProfileInfo(string PartyKind, Guid PartyId, Guid? OwnerId, string? LifecycleStage, IReadOnlyList<string> Tags, int Score);
 
+/// <summary>A template prepared for one recipient (PRD K1, E2): nothing is sent or logged by preparing it.</summary>
+/// <param name="Subject">The subject with every field filled in.</param>
+/// <param name="Body">The body with every field filled in.</param>
+/// <param name="Language">The language of the template that was used: the recipient's, then the tenant's default, then the one named.</param>
+public sealed record CrmRenderedTemplate(string Subject, string Body, string Language);
+
+/// <summary>
+/// What a module uses of the CRM under its own name (PRD K1): <see cref="ICrm.ForModule"/> gives it. Modules of one application are trusted code (ADR 0009); the name keeps their pools and fields
+/// from colliding by mistake and is not a defence against a hostile module.
+/// </summary>
+public interface ICrmModuleClient
+{
+    /// <summary>The module's name.</summary>
+    string ModuleName { get; }
+
+    /// <summary>
+    /// The next person of the pool <c>&lt;module&gt;:&lt;name&gt;</c> among <paramref name="candidates"/>, the active people the caller names: the one assigned longest ago, and a person never assigned first
+    /// (ties by id). It returns null for no candidate. The turn is recorded in the caller's unit of work and saved with it, writes no rule firing, and the caller assigns once per record.
+    /// </summary>
+    Task<Guid?> NextAssigneeAsync(string name, IReadOnlyCollection<Guid> candidates, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Prepares the template <paramref name="templateId"/> for <paramref name="recipient"/> (a person or a lead): the template of the recipient's language, then the tenant's default. The CRM fills its own
+    /// fields about the recipient and the caller's <paramref name="fields"/>, each named <c>&lt;module&gt;.&lt;field&gt;</c> with this module's name; a field with no value refuses the call (400), never an empty gap.
+    /// It needs <c>Crm.Email.Send</c>.
+    /// </summary>
+    Task<CrmRenderedTemplate> RenderTemplateAsync(Guid templateId, CrmRecordRef recipient, IReadOnlyDictionary<string, string> fields, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// What other modules may use of the CRM (PRD K1, ADR 0009): the module is an optional dependency (ADR 0023), so a module that offers leads works without it. More operations (signals, profiles,
 /// activities, the timeline) follow with the steps of the plan that build them.
@@ -67,6 +96,9 @@ public interface ICrm
 
     /// <summary>The CRM's profile of a person or company (PRD K1, P1): owner, lifecycle stage, tags and score; the empty defaults when it has none. The party has to exist.</summary>
     Task<CrmProfileInfo> GetProfileAsync(string partyKind, Guid partyId, CancellationToken cancellationToken);
+
+    /// <summary>The client a module uses under its own name (PRD K1); <c>crm</c> is reserved for the CRM's own rules, and a name is lower-case letters, digits and hyphens, starting with a letter.</summary>
+    ICrmModuleClient ForModule(string moduleName);
 
     /// <summary>The newest items of a record's timeline (PRD K1, A5), at most <paramref name="limit"/> (1 to 100), newest first, for a module to show on its own record page.</summary>
     Task<IReadOnlyList<CrmTimelineEntry>> GetTimelineAsync(CrmRecordRef record, int limit, CancellationToken cancellationToken);

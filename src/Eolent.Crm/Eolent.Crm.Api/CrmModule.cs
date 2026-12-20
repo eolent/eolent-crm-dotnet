@@ -52,6 +52,7 @@ public sealed class CrmModule : EolentModule
         services.TryAddScoped<IRuleStore, EfRuleStore>();
         services.TryAddScoped<ILeadScorer, RuleScorer>();
         services.TryAddScoped<RuleService>();
+        services.TryAddScoped<RoundRobin>();
         services.TryAddScoped<RuleEngine>();
         services.TryAddScoped<ScoreService>();
         services.AddEolentJob<ScoreExpiryJob>(ScoreExpiryJob.Name);

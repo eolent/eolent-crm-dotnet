@@ -338,6 +338,64 @@ public sealed partial class EmailService(
         }, cancellationToken);
     }
 
+    /// <summary>The prefixes of the fields the CRM fills itself; no module's name may be one of them.</summary>
+    internal static IReadOnlyList<string> ReservedPrefixes { get; } = ["lead", "person", "company", "opportunity", "owner", "crm"];
+
+    /// <summary>
+    /// Prepares a template for one recipient without sending or logging anything (PRD K1, E2): the recipient's own fields from the CRM, the caller's fields as given. A field with no value refuses the call.
+    /// </summary>
+    public async Task<(string Subject, string Body, string Language)> RenderAsync(Guid templateId, string recipientKind, Guid recipientId, IReadOnlyDictionary<string, string> fields, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        var chosen = await store.GetTemplateAsync(templateId, cancellationToken).ConfigureAwait(false);
+        if (chosen is not { Active: true })
+        {
+            throw new EolentValidationException([ValidationItem.Invalid("templateId")]);
+        }
+
+        Lead? lead = null;
+        PersonInfo? person = null;
+        string? language;
+        if (recipientKind == RecordKinds.Lead)
+        {
+            // An erased lead has only a placeholder left and a merged lead's facts live on the survivor: neither is a recipient, as an erased person is not.
+            lead = await leads.GetAsync(recipientId, cancellationToken).ConfigureAwait(false) is { ErasedAt: null, MergedIntoId: null } found ? found : throw new EolentValidationException([new ValidationItem(CrmErrors.RecordInvalid, "recipient")]);
+            language = lead.Language;
+        }
+        else if (recipientKind == RecordKinds.Person)
+        {
+            person = await people.GetAsync(recipientId, cancellationToken).ConfigureAwait(false) is { IsErased: false } found ? found : throw new EolentValidationException([new ValidationItem(CrmErrors.RecordInvalid, "recipient")]);
+            language = person.Language;
+        }
+        else
+        {
+            throw new EolentValidationException([ValidationItem.Invalid("recipient")]);
+        }
+
+        var siblings = await store.GetTemplatesByNameAsync(chosen.Name, cancellationToken).ConfigureAwait(false);
+        var template = Pick(siblings, chosen, language, await cultures.GetTenantDefaultAsync(tenants.CurrentTenantId, cancellationToken).ConfigureAwait(false));
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["lead.name"] = lead?.Name,
+            ["person.firstName"] = person?.FirstName,
+        };
+        foreach (var (name, value) in fields)
+        {
+            values[name] = value;
+        }
+
+        var subject = Merge(template.Subject, values, "fields");
+        if (subject.Length > 255 || subject.AsSpan().ContainsAny('\r', '\n', '\0'))
+        {
+            throw new EolentValidationException([new ValidationItem(CrmErrors.FieldInvalid, "fields")]);
+        }
+
+        var body = Merge(template.Body, values, "fields");
+
+        // The filled-in text is what the caller will queue, so its length is checked after the fields are in, like the subject's.
+        return body.Length > 20_000 ? throw new EolentValidationException([new ValidationItem(CrmErrors.FieldInvalid, "fields")]) : (subject, body, template.Language);
+    }
+
     /// <summary>The messages of one thread, oldest first.</summary>
     public Task<IReadOnlyList<EmailMessage>> GetThreadAsync(Guid threadId, CancellationToken cancellationToken) => store.GetThreadAsync(threadId, cancellationToken);
 
@@ -396,7 +454,7 @@ public sealed partial class EmailService(
 
         foreach (var field in FieldPattern().Matches((cleanSubject ?? string.Empty) + " " + (cleanBody ?? string.Empty)).Select(static m => m.Groups[1].Value).Distinct())
         {
-            if (!Fields.Contains(field))
+            if (!Fields.Contains(field) && !IsModuleField(field))
             {
                 problems.Add(new ValidationItem(CrmErrors.FieldInvalid, "body"));
             }
@@ -414,6 +472,12 @@ public sealed partial class EmailService(
         template.Body = cleanBody!;
         template.Purpose = CrmText.Clean(purpose);
     }
+
+    // A field of another module, <module>.<field> (PRD E2): the CRM cannot know the set, the module that prepares the message passes the values, and a template that is sent from a record (no values) is refused.
+    private static bool IsModuleField(string field) => ModuleFieldPattern().IsMatch(field) && !ReservedPrefixes.Contains(field[..field.IndexOf('.', StringComparison.Ordinal)], StringComparer.Ordinal);
+
+    [GeneratedRegex("^[a-z][a-z0-9-]{1,39}\\.[A-Za-z][A-Za-z0-9]{0,39}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    private static partial Regex ModuleFieldPattern();
 
     [GeneratedRegex(@"\{\{\s*([^{}]*?)\s*\}\}", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex FieldPattern();

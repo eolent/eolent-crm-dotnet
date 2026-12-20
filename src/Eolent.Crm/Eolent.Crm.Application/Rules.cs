@@ -49,8 +49,8 @@ public interface IRuleStore
     /// <summary>The leads with an entry that expired and is not yet accounted for in the score, the longest waiting first, at most <paramref name="max"/>.</summary>
     Task<IReadOnlyList<Guid>> GetLeadsWithExpiredEntriesAsync(DateTimeOffset now, int max, CancellationToken cancellationToken);
 
-    /// <summary>The cursor of a round-robin rule, tracked, or null.</summary>
-    Task<AssignmentCursor?> FindCursorAsync(Guid ruleId, CancellationToken cancellationToken);
+    /// <summary>The turns of a round-robin pool, tracked: the saved ones and those added to the current unit of work.</summary>
+    Task<IReadOnlyList<AssignmentTurn>> GetTurnsAsync(string poolKey, CancellationToken cancellationToken);
 
     /// <summary>Whether a nurture step exists for the rule and recipient.</summary>
     Task<bool> NurtureStepExistsAsync(Guid ruleId, string targetKey, CancellationToken cancellationToken);
@@ -73,8 +73,49 @@ public interface IRuleStore
     /// <summary>Starts tracking a score entry.</summary>
     void Add(ScoreEntry entry);
 
-    /// <summary>Starts tracking a cursor.</summary>
-    void Add(AssignmentCursor cursor);
+    /// <summary>Starts tracking a turn.</summary>
+    void Add(AssignmentTurn turn);
+}
+
+/// <summary>
+/// The one round-robin engine (PRD RL4, K1): the rules of the CRM and the modules that call <c>NextAssignee</c> use it. A pool names its people at every call; the one assigned longest ago is next
+/// and a person never assigned comes first (ties by id). The turn is written to the caller's unit of work and committed with it, so a rolled-back change assigns nobody; two callers that take a turn
+/// at once can pick the same person, and the one that saves second repeats (a person's first turn is a unique row).
+/// </summary>
+public sealed class RoundRobin(IRuleStore store, IIdGenerator ids, TimeProvider time)
+{
+
+    /// <summary>The next person of <paramref name="poolKey"/> among <paramref name="candidates"/>, or null when there is none; records the turn without saving.</summary>
+    public async Task<Guid?> NextAsync(string poolKey, IReadOnlyCollection<Guid> candidates, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(poolKey);
+        ArgumentNullException.ThrowIfNull(candidates);
+        var people = candidates.Where(static c => c != Guid.Empty).Distinct().ToList();
+        if (people.Count == 0)
+        {
+            return null;
+        }
+
+        // The store also returns the turns this unit of work added and has not saved: a second turn in the same unit must see them, or it would add a second row for the same person. A rolled-back unit forgets them.
+        var turns = await store.GetTurnsAsync(poolKey, cancellationToken).ConfigureAwait(false);
+        var byUser = turns.ToDictionary(static t => t.UserId);
+        var next = people.OrderBy(p => byUser.TryGetValue(p, out var t) ? t.AssignedAt : DateTimeOffset.MinValue).ThenBy(static p => p).First();
+
+        // Strictly later than every turn of the pool, so two turns in one clock tick still take different people.
+        var now = time.GetUtcNow();
+        var latest = turns.Count == 0 ? DateTimeOffset.MinValue : turns.Max(static t => t.AssignedAt);
+        var stamp = now > latest ? now : latest.AddTicks(1);
+        if (byUser.TryGetValue(next, out var turn))
+        {
+            turn.AssignedAt = stamp;
+        }
+        else
+        {
+            store.Add(new AssignmentTurn { Id = ids.NewId(), PoolKey = poolKey, UserId = next, AssignedAt = stamp });
+        }
+
+        return next;
+    }
 }
 
 /// <summary>The condition of a rule (PRD RL1): what it reacts to and what must hold.</summary>
@@ -525,6 +566,7 @@ public sealed class RuleEngine(
     ILeadScorer scorer,
     IEnumerable<IAssignmentRule> assigners,
     IPrincipalDirectory directory,
+    RoundRobin roundRobin,
     IUnitOfWork unit,
     IOutbox outbox,
     IAuditTrail audit,
@@ -805,20 +847,7 @@ public sealed class RuleEngine(
                     return null;
                 }
 
-                var cursor = await store.FindCursorAsync(rule.Id, cancellationToken).ConfigureAwait(false);
-                var at = cursor is null ? -1 : active.IndexOf(cursor.LastAssignedUserId);
-                var next = active[(at + 1) % active.Count];
-                if (cursor is null)
-                {
-                    store.Add(new AssignmentCursor { Id = ids.NewId(), RuleId = rule.Id, LastAssignedUserId = next, LastAssignedAt = now });
-                }
-                else
-                {
-                    cursor.LastAssignedUserId = next;
-                    cursor.LastAssignedAt = now;
-                }
-
-                return next;
+                return await roundRobin.NextAsync("crm:rule:" + rule.Id.ToString("D"), active, cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -683,7 +683,12 @@ public sealed class EfRuleStore(EolentDbContext context) : IRuleStore
         => await context.Set<ScoreEntry>().Where(e => e.LeadId == leadId && e.ExpiresAt != null && e.ExpiresAt <= now && e.ExpiryAppliedAt == null).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
-    public Task<AssignmentCursor?> FindCursorAsync(Guid ruleId, CancellationToken cancellationToken) => context.Set<AssignmentCursor>().SingleOrDefaultAsync(c => c.RuleId == ruleId, cancellationToken);
+    public async Task<IReadOnlyList<AssignmentTurn>> GetTurnsAsync(string poolKey, CancellationToken cancellationToken)
+    {
+        var saved = await context.Set<AssignmentTurn>().Where(t => t.PoolKey == poolKey).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var pending = context.ChangeTracker.Entries<AssignmentTurn>().Where(e => e.State == EntityState.Added && e.Entity.PoolKey == poolKey).Select(static e => e.Entity);
+        return [.. saved.Concat(pending)];
+    }
 
     /// <inheritdoc />
     public void Add(Rule rule) => context.Set<Rule>().Add(rule);
@@ -695,7 +700,7 @@ public sealed class EfRuleStore(EolentDbContext context) : IRuleStore
     public void Add(ScoreEntry entry) => context.Set<ScoreEntry>().Add(entry);
 
     /// <inheritdoc />
-    public void Add(AssignmentCursor cursor) => context.Set<AssignmentCursor>().Add(cursor);
+    public void Add(AssignmentTurn turn) => context.Set<AssignmentTurn>().Add(turn);
 }
 
 /// <summary>The consent and suppression tables on the kernel's data context (PRD C1, C2).</summary>
