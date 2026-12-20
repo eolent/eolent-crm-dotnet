@@ -1311,7 +1311,7 @@
       "operationId": "crmReportsActivity",
       "method": "GET",
       "path": "/api/v1/crm/reports/activity",
-      "description": "Activity (Q5): activities done in the range per owner and kind, and the open tasks that are overdue now per owner.",
+      "description": "Activity (Q5): activities done in the range per owner and kind, and the open tasks overdue now per owner. Takes from, to, ownerId.",
       "permission": "Crm.Reports.Read",
       "tenancy": "tenantScoped",
       "entity": "Activity"
@@ -1320,7 +1320,7 @@
       "operationId": "crmReportsConversionBySource",
       "method": "GET",
       "path": "/api/v1/crm/reports/conversion-by-source",
-      "description": "Conversion by source (Q3): per lead source, the leads created in the range, how many became qualified, how many were converted, and how many of those have a won opportunity.",
+      "description": "Conversion by source (Q3): per lead source, the leads created in the range (erased and merged leads are not counted), how many became qualified, how many were converted and how many of those have a won opportunity. Takes from, to, ownerId, source.",
       "permission": "Crm.Reports.Read",
       "tenancy": "tenantScoped",
       "entity": "Lead"
@@ -1329,7 +1329,7 @@
       "operationId": "crmReportsLifecycleFunnel",
       "method": "GET",
       "path": "/api/v1/crm/reports/lifecycle-funnel",
-      "description": "Lifecycle funnel (Q7): the profiles that entered each lifecycle stage in the range and the median days between consecutive stages. Narrowed by owner only.",
+      "description": "Lifecycle funnel (Q7): the profiles that entered each lifecycle stage in the range and the median days between consecutive stages. Takes from, to, ownerId.",
       "permission": "Crm.Reports.Read",
       "tenancy": "tenantScoped",
       "entity": "CrmProfile"
@@ -1338,7 +1338,7 @@
       "operationId": "crmReportsPipeline",
       "method": "GET",
       "path": "/api/v1/crm/reports/pipeline",
-      "description": "Pipeline report (Q2): per stage the number of open opportunities, their value and the value weighted by probability, per currency. The range limits to opportunities created by its end and not closed before its start.",
+      "description": "Pipeline (Q2): the open opportunities per stage as of the end of the range (created by then, not closed before it, not erased). Per stage: count (all open deals), unvalued (those without a value) and, per currency, the number, value and probability-weighted value of the valued ones. Takes from, to, ownerId, pipelineId, source.",
       "permission": "Crm.Reports.Read",
       "tenancy": "tenantScoped",
       "entity": "Opportunity"
@@ -1347,7 +1347,7 @@
       "operationId": "crmReportsSales",
       "method": "GET",
       "path": "/api/v1/crm/reports/sales",
-      "description": "Sales figures (Q4): win rate (won over won plus lost, closed in the range), average won value, sales cycle in days (average and median) and velocity, per currency.",
+      "description": "Sales (Q4): the opportunities closed in the range (not erased) by stage kind: win rate (won over won plus lost), open deals as of the range end, and per currency the won count, average won value (null when no won deal has a value), cycle days (average, median) and velocity. Deals without a currency form one group with a null currency. Takes from, to, ownerId, pipelineId, source.",
       "permission": "Crm.Reports.Read",
       "tenancy": "tenantScoped",
       "entity": "Opportunity"
@@ -1356,7 +1356,7 @@
       "operationId": "crmReportsStaleDeals",
       "method": "GET",
       "path": "/api/v1/crm/reports/stale-deals",
-      "description": "Stale deals (Q6): open opportunities with no next step or with no activity for Crm.Stale.Days days (default 14). The range is not used; the answer is as of now.",
+      "description": "Stale deals (Q6), as of now: open opportunities (not erased) with no next step or with no activity for Crm.Stale.Days days (default 14), oldest created first, at most 500 (truncated says when there were more). Takes ownerId, pipelineId, source; there is no range.",
       "permission": "Crm.Reports.Read",
       "tenancy": "tenantScoped",
       "entity": "Opportunity"

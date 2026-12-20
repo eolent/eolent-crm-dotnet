@@ -12282,7 +12282,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Activity (Q5): activities done in the range per owner and kind, and the open tasks that are overdue now per owner.",
+        "summary": "Activity (Q5): activities done in the range per owner and kind, and the open tasks overdue now per owner. Takes from, to, ownerId.",
         "x-eolent-permission": "Crm.Reports.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -12291,6 +12291,15 @@
           }
         ],
         "parameters": [
+          {
+            "name": "ownerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this owner."
+          },
           {
             "name": "from",
             "in": "query",
@@ -12310,20 +12319,11 @@
             },
             "description": "The end of the range (inclusive); at most 800 days after from.",
             "required": true
-          },
-          {
-            "name": "ownerId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "Only this owner."
           }
         ],
         "responses": {
           "200": {
-            "description": "Activity (Q5): activities done in the range per owner and kind, and the open tasks that are overdue now per owner."
+            "description": "Activity (Q5): activities done in the range per owner and kind, and the open tasks overdue now per owner. Takes from, to, ownerId."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -12364,7 +12364,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Conversion by source (Q3): per lead source, the leads created in the range, how many became qualified, how many were converted, and how many of those have a won opportunity.",
+        "summary": "Conversion by source (Q3): per lead source, the leads created in the range (erased and merged leads are not counted), how many became qualified, how many were converted and how many of those have a won opportunity. Takes from, to, ownerId, source.",
         "x-eolent-permission": "Crm.Reports.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -12373,6 +12373,15 @@
           }
         ],
         "parameters": [
+          {
+            "name": "ownerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this owner."
+          },
           {
             "name": "from",
             "in": "query",
@@ -12394,18 +12403,17 @@
             "required": true
           },
           {
-            "name": "ownerId",
+            "name": "source",
             "in": "query",
             "schema": {
-              "type": "string",
-              "format": "uuid"
+              "type": "string"
             },
-            "description": "Only this owner."
+            "description": "Only this source code."
           }
         ],
         "responses": {
           "200": {
-            "description": "Conversion by source (Q3): per lead source, the leads created in the range, how many became qualified, how many were converted, and how many of those have a won opportunity."
+            "description": "Conversion by source (Q3): per lead source, the leads created in the range (erased and merged leads are not counted), how many became qualified, how many were converted and how many of those have a won opportunity. Takes from, to, ownerId, source."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -12446,7 +12454,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Lifecycle funnel (Q7): the profiles that entered each lifecycle stage in the range and the median days between consecutive stages. Narrowed by owner only.",
+        "summary": "Lifecycle funnel (Q7): the profiles that entered each lifecycle stage in the range and the median days between consecutive stages. Takes from, to, ownerId.",
         "x-eolent-permission": "Crm.Reports.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -12455,6 +12463,15 @@
           }
         ],
         "parameters": [
+          {
+            "name": "ownerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this owner."
+          },
           {
             "name": "from",
             "in": "query",
@@ -12474,20 +12491,11 @@
             },
             "description": "The end of the range (inclusive); at most 800 days after from.",
             "required": true
-          },
-          {
-            "name": "ownerId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "Only this owner."
           }
         ],
         "responses": {
           "200": {
-            "description": "Lifecycle funnel (Q7): the profiles that entered each lifecycle stage in the range and the median days between consecutive stages. Narrowed by owner only."
+            "description": "Lifecycle funnel (Q7): the profiles that entered each lifecycle stage in the range and the median days between consecutive stages. Takes from, to, ownerId."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -12528,7 +12536,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Pipeline report (Q2): per stage the number of open opportunities, their value and the value weighted by probability, per currency. The range limits to opportunities created by its end and not closed before its start.",
+        "summary": "Pipeline (Q2): the open opportunities per stage as of the end of the range (created by then, not closed before it, not erased). Per stage: count (all open deals), unvalued (those without a value) and, per currency, the number, value and probability-weighted value of the valued ones. Takes from, to, ownerId, pipelineId, source.",
         "x-eolent-permission": "Crm.Reports.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -12537,6 +12545,15 @@
           }
         ],
         "parameters": [
+          {
+            "name": "ownerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this owner."
+          },
           {
             "name": "from",
             "in": "query",
@@ -12558,15 +12575,6 @@
             "required": true
           },
           {
-            "name": "ownerId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "Only this owner."
-          },
-          {
             "name": "pipelineId",
             "in": "query",
             "schema": {
@@ -12586,7 +12594,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Pipeline report (Q2): per stage the number of open opportunities, their value and the value weighted by probability, per currency. The range limits to opportunities created by its end and not closed before its start."
+            "description": "Pipeline (Q2): the open opportunities per stage as of the end of the range (created by then, not closed before it, not erased). Per stage: count (all open deals), unvalued (those without a value) and, per currency, the number, value and probability-weighted value of the valued ones. Takes from, to, ownerId, pipelineId, source."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -12627,7 +12635,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Sales figures (Q4): win rate (won over won plus lost, closed in the range), average won value, sales cycle in days (average and median) and velocity, per currency.",
+        "summary": "Sales (Q4): the opportunities closed in the range (not erased) by stage kind: win rate (won over won plus lost), open deals as of the range end, and per currency the won count, average won value (null when no won deal has a value), cycle days (average, median) and velocity. Deals without a currency form one group with a null currency. Takes from, to, ownerId, pipelineId, source.",
         "x-eolent-permission": "Crm.Reports.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -12636,6 +12644,15 @@
           }
         ],
         "parameters": [
+          {
+            "name": "ownerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this owner."
+          },
           {
             "name": "from",
             "in": "query",
@@ -12657,15 +12674,6 @@
             "required": true
           },
           {
-            "name": "ownerId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "Only this owner."
-          },
-          {
             "name": "pipelineId",
             "in": "query",
             "schema": {
@@ -12685,7 +12693,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Sales figures (Q4): win rate (won over won plus lost, closed in the range), average won value, sales cycle in days (average and median) and velocity, per currency."
+            "description": "Sales (Q4): the opportunities closed in the range (not erased) by stage kind: win rate (won over won plus lost), open deals as of the range end, and per currency the won count, average won value (null when no won deal has a value), cycle days (average, median) and velocity. Deals without a currency form one group with a null currency. Takes from, to, ownerId, pipelineId, source."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -12726,7 +12734,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Stale deals (Q6): open opportunities with no next step or with no activity for Crm.Stale.Days days (default 14). The range is not used; the answer is as of now.",
+        "summary": "Stale deals (Q6), as of now: open opportunities (not erased) with no next step or with no activity for Crm.Stale.Days days (default 14), oldest created first, at most 500 (truncated says when there were more). Takes ownerId, pipelineId, source; there is no range.",
         "x-eolent-permission": "Crm.Reports.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -12735,26 +12743,6 @@
           }
         ],
         "parameters": [
-          {
-            "name": "from",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            },
-            "description": "The start of the range (ISO 8601 date or date and time, inclusive).",
-            "required": true
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            },
-            "description": "The end of the range (inclusive); at most 800 days after from.",
-            "required": true
-          },
           {
             "name": "ownerId",
             "in": "query",
@@ -12784,7 +12772,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Stale deals (Q6): open opportunities with no next step or with no activity for Crm.Stale.Days days (default 14). The range is not used; the answer is as of now."
+            "description": "Stale deals (Q6), as of now: open opportunities (not erased) with no next step or with no activity for Crm.Stale.Days days (default 14), oldest created first, at most 500 (truncated says when there were more). Takes ownerId, pipelineId, source; there is no range."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",

@@ -817,9 +817,10 @@ public abstract class CrmDataContract
         Assert.Equal(1, (await reports.SalesAsync(filter, CancellationToken.None)).Open);
         _ = await reports.ActivityAsync(filter, CancellationToken.None);
         var stale = await reports.StaleAsync(filter, CancellationToken.None);
-        Assert.Equal(deal.Id, Assert.Single(stale).Id);
-        Assert.True(stale[0].NoNextStep);
-        Assert.False(stale[0].NoRecentActivity);
+        Assert.Equal(deal.Id, Assert.Single(stale.Items).Id);
+        Assert.False(stale.Truncated);
+        Assert.True(stale.Items[0].NoNextStep);
+        Assert.False(stale.Items[0].NoRecentActivity);
         Assert.Equal(1, (await reports.FunnelAsync(filter, CancellationToken.None)).Stages.Single().Entered);
     }
 }

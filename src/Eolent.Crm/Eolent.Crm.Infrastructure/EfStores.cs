@@ -927,27 +927,28 @@ public sealed class EfReportStore(EolentDbContext context) : IReportStore
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<ReportStaleRow>> GetOpenOpportunitiesAsync(ReportFilter filter, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ReportStaleRow>> GetStaleOpportunitiesAsync(ReportFilter filter, DateTimeOffset now, DateTimeOffset staleBefore, int max, CancellationToken cancellationToken)
     {
-        var rows = await context.Set<Opportunity>().AsNoTracking()
+        var links = context.Set<ActivityLink>().AsNoTracking().Where(l => l.RecordKind == RecordKinds.Opportunity);
+        var steps = context.Set<Activity>().AsNoTracking().Where(EfActivityStore.OpenStep(now));
+        var past = context.Set<Activity>().AsNoTracking().Where(a => a.At <= now);
+        var candidates = context.Set<Opportunity>().AsNoTracking()
             .Where(o => o.ErasedAt == null && o.ClosedAt == null && (filter.OwnerId == null || o.OwnerId == filter.OwnerId) && (filter.PipelineId == null || o.PipelineId == filter.PipelineId) && (filter.Source == null || o.Source == filter.Source))
-            .Select(static o => new { o.Id, o.Name, o.OwnerId, o.PipelineId, o.StageId, o.CreatedAt })
+            .Select(o => new
+            {
+                o.Id,
+                o.Name,
+                o.OwnerId,
+                o.PipelineId,
+                o.StageId,
+                o.CreatedAt,
+                HasStep = links.Any(l => l.RecordId == o.Id && steps.Any(a => a.Id == l.ActivityId)),
+                Last = links.Where(l => l.RecordId == o.Id).Join(past, static l => l.ActivityId, static a => a.Id, static (_, a) => (DateTimeOffset?)a.At).Max(),
+            });
+        var rows = await candidates.Where(x => !x.HasStep || (x.Last ?? x.CreatedAt) < staleBefore)
+            .OrderBy(static x => x.CreatedAt).ThenBy(static x => x.Id).Take(max)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        if (rows.Count == 0)
-        {
-            return [];
-        }
-
-        // The links of open steps, and the activities, of the opportunities in two set-based reads.
-        var ids = rows.Select(static r => (Guid?)r.Id).ToList();
-        var links = context.Set<ActivityLink>().AsNoTracking().Where(l => l.RecordKind == RecordKinds.Opportunity && ids.Contains(l.RecordId));
-        var steps = await links.Join(context.Set<Activity>().AsNoTracking().Where(EfActivityStore.OpenStep(now)), static l => l.ActivityId, static a => a.Id, static (l, _) => l.RecordId)
-            .Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
-        var last = await links.Join(context.Set<Activity>().AsNoTracking().Where(a => a.At <= now), static l => l.ActivityId, static a => a.Id, static (l, a) => new { l.RecordId, a.At })
-            .GroupBy(static x => x.RecordId).Select(static g => new { Id = g.Key, At = g.Max(static x => x.At) }).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var withStep = steps.Where(static s => s is not null).Select(static s => s!.Value).ToHashSet();
-        var latest = last.Where(l => l.Id is not null).ToDictionary(static l => l.Id!.Value, static l => l.At);
-        return [.. rows.Select(r => new ReportStaleRow(r.Id, r.Name, r.OwnerId, r.PipelineId, r.StageId, withStep.Contains(r.Id), latest.TryGetValue(r.Id, out var at) ? at : null, r.CreatedAt))];
+        return [.. rows.Select(static x => new ReportStaleRow(x.Id, x.Name, x.OwnerId, x.PipelineId, x.StageId, x.HasStep, x.Last, x.CreatedAt))];
     }
 
     /// <inheritdoc />

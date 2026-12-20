@@ -30,7 +30,9 @@ public sealed class ReportTests
 
     private static async Task<JsonElement> ReportAsync(HttpClient client, string name, string extra = "")
     {
-        var response = await client.GetAsync($"/api/v1/crm/reports/{name}?{Range}{extra}");
+        // Stale deals take no range, so its extra parameters start the query string.
+        var url = $"/api/v1/crm/reports/{name}" + (name == "stale-deals" ? (extra.Length == 0 ? string.Empty : "?" + extra[1..]) : $"?{Range}{extra}");
+        var response = await client.GetAsync(url);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await CrmHost.ReadAsync(response);
     }
@@ -39,18 +41,44 @@ public sealed class ReportTests
 
     [Fact]
     [Trait("requirement", "Q1")]
-    public async Task A_report_needs_the_permission_and_a_valid_range_and_writes_nothing()
+    public async Task A_report_needs_the_permission_a_valid_range_and_only_the_parameters_it_uses()
     {
         await using var host = new CrmHost();
         var ann = host.Client(CrmHost.Ann);
-        foreach (var name in new[] { "pipeline", "conversion-by-source", "sales", "activity", "stale-deals", "lifecycle-funnel" })
+
+        // Per report: whether it takes a range, a pipeline and a source. Any other parameter is a 400, never silently ignored.
+        var reports = new (string Name, bool Range, bool Pipeline, bool Source)[]
         {
-            Assert.Equal(HttpStatusCode.Forbidden, (await host.Client(CrmHost.Bob).GetAsync($"/api/v1/crm/reports/{name}?{Range}")).StatusCode);
-            Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"/api/v1/crm/reports/{name}")).StatusCode);
-            Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"/api/v1/crm/reports/{name}?from=2026-12-10&to=2026-12-01")).StatusCode);
-            Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"/api/v1/crm/reports/{name}?from=2020-01-01&to=2026-12-01")).StatusCode);
-            Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"/api/v1/crm/reports/{name}?from=nope&to=2026-12-01")).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await ann.GetAsync($"/api/v1/crm/reports/{name}?{Range}")).StatusCode);
+            ("pipeline", true, true, true),
+            ("conversion-by-source", true, false, true),
+            ("sales", true, true, true),
+            ("activity", true, false, false),
+            ("stale-deals", false, true, true),
+            ("lifecycle-funnel", true, false, false),
+        };
+        foreach (var (name, range, pipeline, source) in reports)
+        {
+            var url = $"/api/v1/crm/reports/{name}";
+            var ok = range ? $"{url}?{Range}" : url;
+            var join = range ? "&" : "?";
+            Assert.Equal(HttpStatusCode.Forbidden, (await host.Client(CrmHost.Bob).GetAsync(ok)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await ann.GetAsync(ok)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await ann.GetAsync($"{ok}{join}ownerId={CrmHost.Bob}")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"{ok}{join}ownerId=nope")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"{ok}{join}colour=red")).StatusCode);
+            Assert.Equal(pipeline ? HttpStatusCode.OK : HttpStatusCode.BadRequest, (await ann.GetAsync($"{ok}{join}pipelineId={Guid.NewGuid()}")).StatusCode);
+            Assert.Equal(source ? HttpStatusCode.OK : HttpStatusCode.BadRequest, (await ann.GetAsync($"{ok}{join}source=web")).StatusCode);
+            if (range)
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync(url)).StatusCode);
+                Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"{url}?from=2026-12-10&to=2026-12-01")).StatusCode);
+                Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"{url}?from=2020-01-01&to=2026-12-01")).StatusCode);
+                Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"{url}?from=nope&to=2026-12-01")).StatusCode);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync($"{url}?{Range}")).StatusCode);
+            }
         }
     }
 
@@ -93,6 +121,7 @@ public sealed class ReportTests
         Assert.True(qualified.GetProperty("totals")[0].GetProperty("weighted").GetDecimal() < 300m);
         var fresh = pipeline.Single(static s => s.GetProperty("name").GetString() == "new");
         Assert.Equal(2, fresh.GetProperty("count").GetInt32());
+        Assert.Equal(1, fresh.GetProperty("unvalued").GetInt32());
         Assert.Equal(1, fresh.GetProperty("totals").GetArrayLength());
         Assert.Equal(0, pipeline.Single(static s => s.GetProperty("name").GetString() == "won").GetProperty("count").GetInt32());
 
@@ -205,7 +234,7 @@ public sealed class ReportTests
 
         public Task<System.Collections.Generic.IReadOnlyList<ReportOverdue>> GetOverdueTasksAsync(Guid? ownerId, DateTimeOffset now, System.Threading.CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<System.Collections.Generic.IReadOnlyList<ReportStaleRow>> GetOpenOpportunitiesAsync(ReportFilter filter, DateTimeOffset now, System.Threading.CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<System.Collections.Generic.IReadOnlyList<ReportStaleRow>> GetStaleOpportunitiesAsync(ReportFilter filter, DateTimeOffset now, DateTimeOffset staleBefore, int max, System.Threading.CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<System.Collections.Generic.IReadOnlyList<ReportStageChange>> GetStageChangesAsync(ReportFilter filter, System.Threading.CancellationToken cancellationToken) => throw new NotSupportedException();
     }
@@ -228,6 +257,11 @@ public sealed class ReportTests
             var service = new ReportService(store, sp.GetRequiredService<Eolent.Kernel.Settings.ISettings>(), sp.GetRequiredService<Eolent.Kernel.Tenants.ITenantContext>(), TimeProvider.System);
             return await service.SalesAsync(new ReportFilter(start, start.AddDays(30)), System.Threading.CancellationToken.None);
         });
+
+        var noValue = new FixedStore(new ReportOpportunity(Guid.NewGuid(), "w", Pipeline, WonStage, null, null, 100, null, "web", start, start.AddDays(10)));
+        var unvalued = await host.InScopeAsync(async sp => await new ReportService(noValue, sp.GetRequiredService<Eolent.Kernel.Settings.ISettings>(), sp.GetRequiredService<Eolent.Kernel.Tenants.ITenantContext>(), TimeProvider.System).SalesAsync(new ReportFilter(start, start.AddDays(30)), System.Threading.CancellationToken.None));
+        Assert.Null(unvalued.Currencies.Single().AverageWonValue);
+        Assert.Null(unvalued.Currencies.Single().Velocity);
 
         // Win rate 1 (no lost), average won 100, cycle 10 days: velocity is open of that currency times 100 / 10.
         Assert.Equal(10d, report.Currencies.Single(static c => c.Currency == "EUR").Velocity);

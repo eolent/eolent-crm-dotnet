@@ -57,8 +57,10 @@ public interface IReportStore
     /// <summary>Open tasks past their due time, counted per owner.</summary>
     Task<IReadOnlyList<ReportOverdue>> GetOverdueTasksAsync(Guid? ownerId, DateTimeOffset now, CancellationToken cancellationToken);
 
-    /// <summary>The open opportunities with whether they have a next step (A4) and their latest activity up to now.</summary>
-    Task<IReadOnlyList<ReportStaleRow>> GetOpenOpportunitiesAsync(ReportFilter filter, DateTimeOffset now, CancellationToken cancellationToken);
+    /// <summary>
+    /// The open opportunities that have no next step (A4) or whose latest activity up to now, or else their creation, is before <paramref name="staleBefore"/>; oldest created first, at most <paramref name="max"/>. Chosen in the database.
+    /// </summary>
+    Task<IReadOnlyList<ReportStaleRow>> GetStaleOpportunitiesAsync(ReportFilter filter, DateTimeOffset now, DateTimeOffset staleBefore, int max, CancellationToken cancellationToken);
 
     /// <summary>The stage changes up to the end of the range of every profile that had one in the range, oldest first.</summary>
     Task<IReadOnlyList<ReportStageChange>> GetStageChangesAsync(ReportFilter filter, CancellationToken cancellationToken);
@@ -67,14 +69,21 @@ public interface IReportStore
 /// <summary>Per stage, per currency: how many, their value and the value weighted by probability.</summary>
 public sealed record StageTotals(string? Currency, int Count, decimal Value, decimal Weighted);
 
-/// <summary>One stage of the pipeline report (Q2).</summary>
-public sealed record PipelineStageReport(Guid StageId, Guid PipelineId, string Name, string Kind, int Count, IReadOnlyList<StageTotals> Totals);
+/// <summary>The most stale deals one answer holds.</summary>
+public static class ReportLimits
+{
+    /// <summary>At most this many stale deals are returned, oldest created first; the answer says when there were more.</summary>
+    public const int StaleDeals = 500;
+}
+
+/// <summary>One stage of the pipeline report (Q2): <paramref name="Count"/> is every open opportunity in the stage, <paramref name="Unvalued"/> those among them without a value; the totals hold the valued ones only.</summary>
+public sealed record PipelineStageReport(Guid StageId, Guid PipelineId, string Name, string Kind, int Count, int Unvalued, IReadOnlyList<StageTotals> Totals);
 
 /// <summary>One source of the conversion report (Q3).</summary>
 public sealed record SourceConversion(string Source, int Leads, int Qualified, int Converted, int ConvertedWithWon);
 
 /// <summary>The sales figures of one currency (Q4).</summary>
-public sealed record SalesCurrency(string? Currency, int Won, decimal AverageWonValue, double? AverageCycleDays, double? MedianCycleDays, double? Velocity);
+public sealed record SalesCurrency(string? Currency, int Won, decimal? AverageWonValue, double? AverageCycleDays, double? MedianCycleDays, double? Velocity);
 
 /// <summary>The sales figures (Q4).</summary>
 public sealed record SalesReport(int Won, int Lost, double? WinRate, int Open, IReadOnlyList<SalesCurrency> Currencies);
@@ -84,6 +93,11 @@ public sealed record ActivityReportRow(Guid? OwnerId, string Kind, int Done);
 
 /// <summary>The activity report (Q5).</summary>
 public sealed record ActivityReport(IReadOnlyList<ActivityReportRow> Done, IReadOnlyList<ReportOverdue> OverdueTasks);
+
+/// <summary>The stale deals, oldest created first, and whether more than the limit matched (Q6).</summary>
+/// <param name="Items">The deals.</param>
+/// <param name="Truncated">True when more deals matched than <see cref="ReportLimits.StaleDeals"/>.</param>
+public sealed record StaleReport(IReadOnlyList<StaleDeal> Items, bool Truncated);
 
 /// <summary>A stale open opportunity (Q6).</summary>
 public sealed record StaleDeal(Guid Id, string Name, Guid? OwnerId, Guid PipelineId, Guid StageId, bool NoNextStep, bool NoRecentActivity, DateTimeOffset? LastActivityAt);
@@ -147,7 +161,7 @@ public sealed class ReportService(IReportStore store, ISettings settings, ITenan
             var inStage = open.Where(o => o.StageId == s.Id).ToList();
             var totals = inStage.Where(static o => o.Value is not null).GroupBy(static o => o.Currency ?? string.Empty).OrderBy(static g => g.Key, StringComparer.Ordinal)
                 .Select(static g => new StageTotals(g.Key.Length == 0 ? null : g.Key, g.Count(), g.Sum(static o => o.Value!.Value), g.Sum(static o => o.Value!.Value * o.Probability / 100m))).ToList();
-            return new PipelineStageReport(s.Id, s.PipelineId, s.Name, s.Kind, inStage.Count, totals);
+            return new PipelineStageReport(s.Id, s.PipelineId, s.Name, s.Kind, inStage.Count, inStage.Count(static o => o.Value is null), totals);
         })];
     }
 
@@ -172,10 +186,10 @@ public sealed class ReportService(IReportStore store, ISettings settings, ITenan
         foreach (var group in won.GroupBy(static o => o.Currency ?? string.Empty).OrderBy(static g => g.Key, StringComparer.Ordinal))
         {
             var valued = group.Where(static o => o.Value is not null).ToList();
-            var average = valued.Count == 0 ? 0m : valued.Average(static o => o.Value!.Value);
+            decimal? average = valued.Count == 0 ? null : valued.Average(static o => o.Value!.Value);
             var cycles = group.Select(static o => (o.ClosedAt!.Value - o.CreatedAt).TotalDays).Order().ToList();
             double? meanCycle = cycles.Count == 0 ? null : cycles.Average();
-            double? velocity = rate is { } r && meanCycle is > 0 ? openBy.GetValueOrDefault(group.Key) * r * (double)average / meanCycle : null;
+            double? velocity = rate is { } r && average is { } avg && meanCycle is > 0 ? openBy.GetValueOrDefault(group.Key) * r * (double)avg / meanCycle : null;
             currencies.Add(new SalesCurrency(group.Key.Length == 0 ? null : group.Key, group.Count(), average, meanCycle, Median(cycles), velocity));
         }
 
@@ -190,17 +204,16 @@ public sealed class ReportService(IReportStore store, ISettings settings, ITenan
         return new ActivityReport([.. done.OrderBy(static d => d.OwnerId).ThenBy(static d => d.Kind, StringComparer.Ordinal).Select(static d => new ActivityReportRow(d.OwnerId, d.Kind, d.Count))], overdue);
     }
 
-    /// <summary>Q6: open opportunities with no next step, or with no activity for <c>Crm.Stale.Days</c> days (default 14).</summary>
-    public async Task<IReadOnlyList<StaleDeal>> StaleAsync(ReportFilter filter, CancellationToken cancellationToken)
+    /// <summary>Q6: open opportunities with no next step, or with no activity for <c>Crm.Stale.Days</c> days (default 14), as of now; at most <see cref="ReportLimits.StaleDeals"/>, oldest created first.</summary>
+    public async Task<StaleReport> StaleAsync(ReportFilter filter, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         var configured = await settings.GetAsync<int>(CrmReportSettings.StaleDays, new SettingContext(tenants.CurrentTenantId), cancellationToken).ConfigureAwait(false);
         var days = configured > 0 ? configured : 14;
         var limit = now.AddDays(-days);
-        return [.. (await store.GetOpenOpportunitiesAsync(filter, now, cancellationToken).ConfigureAwait(false))
-            .Select(o => new StaleDeal(o.Id, o.Name, o.OwnerId, o.PipelineId, o.StageId, !o.HasNextStep, (o.LastActivityAt ?? o.CreatedAt) < limit, o.LastActivityAt))
-            .Where(static d => d.NoNextStep || d.NoRecentActivity)
-            .OrderBy(static d => d.LastActivityAt ?? DateTimeOffset.MinValue).ThenBy(static d => d.Id)];
+        var rows = await store.GetStaleOpportunitiesAsync(filter, now, limit, ReportLimits.StaleDeals + 1, cancellationToken).ConfigureAwait(false);
+        var items = rows.Take(ReportLimits.StaleDeals).Select(o => new StaleDeal(o.Id, o.Name, o.OwnerId, o.PipelineId, o.StageId, !o.HasNextStep, (o.LastActivityAt ?? o.CreatedAt) < limit, o.LastActivityAt));
+        return new StaleReport([.. items.OrderBy(static d => d.LastActivityAt ?? DateTimeOffset.MinValue).ThenBy(static d => d.Id)], rows.Count > ReportLimits.StaleDeals);
     }
 
     /// <summary>Q7: how many profiles entered each lifecycle stage in the range and the median days between consecutive stages.</summary>
