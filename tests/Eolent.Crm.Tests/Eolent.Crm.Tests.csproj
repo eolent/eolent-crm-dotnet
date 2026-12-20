@@ -16,6 +16,7 @@
     <PackageReference Include="Eolent.Settings" />
     <PackageReference Include="Eolent.Jobs" />
     <PackageReference Include="Eolent.Audit" />
+    <PackageReference Include="Eolent.Files" />
     <PackageReference Include="Eolent.Mail" />
     <PackageReference Include="Eolent.Parties" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />

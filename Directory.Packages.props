@@ -27,6 +27,8 @@
     <PackageVersion Include="Eolent.Kernel.Testing.Data.SqlServer" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Identity" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Identity.Contracts" Version="$(EolentKernelVersion)" />
+    <PackageVersion Include="Eolent.Files.Contracts" Version="$(EolentKernelVersion)" />
+    <PackageVersion Include="Eolent.Files" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Jobs" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Mail" Version="$(EolentKernelVersion)" />
     <!-- IMAP client of the mailbox sync (E4), the one the kernel's mail module already uses (MIT; brings MimeKit and BouncyCastle.Cryptography, MIT): hub ADR 0005, row of 2026-12-11. -->

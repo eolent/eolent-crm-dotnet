@@ -88,6 +88,7 @@ public sealed class CrmHost : IAsyncDisposable
     public const string InboundUser = "sender";
     public const string InboundSecret = "inbound-secret-for-tests";
 
+    private readonly string _files = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "crm-test-files-" + Guid.NewGuid().ToString("N"));
     private readonly string _keys = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "crm-test-keys-" + Guid.NewGuid().ToString("N"));
 
     private sealed class Registrations : Eolent.Kernel.AspNetCore.IIncomingWebhookRegistrations
@@ -156,6 +157,7 @@ public sealed class CrmHost : IAsyncDisposable
             .AddModule(new Eolent.Identity.Api.IdentityModule())
             .AddModule(new Eolent.Settings.Api.SettingsModule())
             .AddModule(new Eolent.Jobs.Api.JobsModule())
+            .AddModule(new Eolent.Files.Api.FilesModule(new Eolent.Files.Application.FilesOptions { Folder = _files }))
             .AddModule(new Eolent.Parties.Api.PartiesModule())
             .AddModule(new CrmModule()));
         builder.Services.AddEolentTenancy();
@@ -256,7 +258,8 @@ public sealed class CrmHost : IAsyncDisposable
         var thread = new Eolent.Crm.Domain.EmailThread { Id = Guid.NewGuid(), ThreadKey = "t-" + Guid.NewGuid().ToString("N") };
         store.Add(thread);
         var activity = new Eolent.Crm.Domain.Activity { Id = Guid.NewGuid(), Kind = "email", Subject = "Offer", SearchKey = "offer", Body = "Secret body", At = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
-        var message = new Eolent.Crm.Domain.EmailMessage { Id = Guid.NewGuid(), ThreadId = thread.Id, MessageId = "<" + Guid.NewGuid().ToString("N") + "@x>", Direction = "outbound", SentAt = DateTimeOffset.UtcNow, Subject = "Offer", Body = "Secret body", AttachmentsJson = "[\"plan.pdf\"]", ParticipantCount = 2, ActivityId = activity.Id };
+        var messageId = Guid.NewGuid();
+        var message = new Eolent.Crm.Domain.EmailMessage { Id = messageId, ThreadId = thread.Id, MessageId = "<" + Guid.NewGuid().ToString("N") + "@x>", Direction = "outbound", SentAt = DateTimeOffset.UtcNow, Subject = "Offer", BodyFileId = await sp.GetRequiredService<MailBodies>().StoreAsync(messageId, "Secret body", CancellationToken.None), AttachmentsJson = "[\"plan.pdf\"]", ParticipantCount = 2, ActivityId = activity.Id };
         activity.EmailMessageId = message.Id;
         store.Add(message);
         store.Add(new Eolent.Crm.Domain.EmailParticipant { Id = Guid.NewGuid(), MessageId = message.Id, Role = "to", Address = addressA, AddressKey = addressA, LeadId = leadA });
@@ -275,8 +278,37 @@ public sealed class CrmHost : IAsyncDisposable
     {
         var store = sp.GetRequiredService<IEmailStore>();
         var message = await store.GetMessageAsync(id, CancellationToken.None);
-        return (message?.Subject, message?.Body, (await store.GetParticipantsAsync(id, CancellationToken.None)).Count);
+        return (message?.Subject, message is null ? null : await sp.GetRequiredService<MailBodies>().ReadAsync(message, CancellationToken.None), (await store.GetParticipantsAsync(id, CancellationToken.None)).Count);
     });
+
+    /// <summary>The id of the logged message with this raw Message-ID.</summary>
+    public Task<Guid> MessageIdAsync(string rawMessageId) => InScopeAsync(async sp => (await sp.GetRequiredService<EolentDbContext>().Set<Eolent.Crm.Domain.EmailMessage>().AsNoTracking().SingleAsync(m => m.MessageId == rawMessageId)).Id);
+
+    /// <summary>What the row of a message holds of its body: the legacy column and the file.</summary>
+    public Task<(string? Column, Guid? FileId)> BodyOfRowAsync(Guid id) => InScopeAsync(async sp =>
+    {
+        var message = await sp.GetRequiredService<IEmailStore>().GetMessageAsync(id, CancellationToken.None);
+        return (message!.Body, message.BodyFileId);
+    });
+
+    /// <summary>The files the files module holds for a message.</summary>
+    public Task<int> BodyFileCountAsync(Guid id) => InScopeAsync(sp => sp.GetRequiredService<Eolent.Files.Contracts.IRecordFiles>().CountAsync(new Eolent.Files.Contracts.FileOwner(MailBodies.OwnerType, id), CancellationToken.None));
+
+    /// <summary>Stores a message whose body is still in its row, as one logged before bodies went to files.</summary>
+    public Task<Guid> AddLegacyMessageAsync(string body) => InScopeAsync(async sp =>
+    {
+        var store = sp.GetRequiredService<IEmailStore>();
+        var thread = new Eolent.Crm.Domain.EmailThread { Id = Guid.NewGuid(), ThreadKey = "t-" + Guid.NewGuid().ToString("N") };
+        store.Add(thread);
+        var message = new Eolent.Crm.Domain.EmailMessage { Id = Guid.NewGuid(), ThreadId = thread.Id, MessageId = "<" + Guid.NewGuid().ToString("N") + "@x>", Direction = "inbound", SentAt = DateTimeOffset.UtcNow, Subject = "Old", Body = body, ParticipantCount = 0, ReviewState = "pending" };
+        store.Add(message);
+        await sp.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        return message.Id;
+    });
+
+    public Task<int> RunMoveBodiesAsync() => InScopeAsync(sp => sp.GetRequiredService<MailBodyMoveService>().RunAsync(TimeSpan.FromMinutes(1), CancellationToken.None));
+
+    public Task<string?> ReadBodyAsync(Guid id) => InScopeAsync(async sp => await sp.GetRequiredService<MailBodies>().ReadAsync((await sp.GetRequiredService<IEmailStore>().GetMessageAsync(id, CancellationToken.None))!, CancellationToken.None));
 
     public Task<(string Subject, string? Body)> ReadActivityOfMessageAsync(Guid messageId) => InScopeAsync(async sp =>
     {
@@ -447,6 +479,11 @@ public sealed class CrmHost : IAsyncDisposable
         if (System.IO.Directory.Exists(_keys))
         {
             System.IO.Directory.Delete(_keys, recursive: true);
+        }
+
+        if (System.IO.Directory.Exists(_files))
+        {
+            System.IO.Directory.Delete(_files, recursive: true);
         }
     }
 }

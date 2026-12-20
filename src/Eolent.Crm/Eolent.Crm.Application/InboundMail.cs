@@ -41,6 +41,7 @@ public sealed class CrmInboundMailHandler(
     IEmailStore store,
     IActivityStore activities,
     IPersonLookup people,
+    MailBodies bodies,
     IOutbox outbox,
     IAuditTrail audit,
     IIdGenerator ids,
@@ -134,7 +135,7 @@ public sealed class CrmInboundMailHandler(
             Direction = MailDirections.Inbound,
             SentAt = message.ReceivedAt,
             Subject = subject,
-            Body = message.Text,
+            BodyFileId = await bodies.StoreAsync(id, message.Text, cancellationToken).ConfigureAwait(false),
             ParticipantCount = addresses.Count,
             AttachmentsJson = message.Attachments.Count == 0 ? null : JsonSerializer.Serialize(message.Attachments.Select(static a => new AttachmentName(a.Name, a.Size))),
             ReviewState = activityId is null ? "pending" : null,
@@ -176,6 +177,7 @@ public sealed class MailReviewService(
     ActivityService activityService,
     ISettings settings,
     ITenantContext tenants,
+    MailBodies bodies,
     IUnitOfWork unit,
     IAuditTrail audit,
     IIdGenerator ids,
@@ -224,6 +226,7 @@ public sealed class MailReviewService(
                 store.Remove(participant);
             }
 
+            await bodies.DropAsync(message.Id, cancellationToken).ConfigureAwait(false);
             store.Remove(message);
         }
 

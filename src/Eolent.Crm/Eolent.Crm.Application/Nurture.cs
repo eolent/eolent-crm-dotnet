@@ -47,6 +47,7 @@ public sealed class NurtureService(
     IDefaultCultureProvider cultures,
     ITenantContext tenants,
     IMailSender mail,
+    MailBodies bodies,
     IUnitOfWork unit,
     IOutbox outbox,
     IAuditTrail audit,
@@ -170,7 +171,7 @@ public sealed class NurtureService(
         }
 
         email.Add(new EmailThread { Id = threadId, ThreadKey = logicalId });
-        email.Add(new EmailMessage { Id = messageId, ThreadId = threadId, MessageId = logicalId, Direction = MailDirections.Outbound, SentAt = now, Subject = subject, Body = text, ParticipantCount = 1, ActivityId = activityId });
+        email.Add(new EmailMessage { Id = messageId, ThreadId = threadId, MessageId = logicalId, Direction = MailDirections.Outbound, SentAt = now, Subject = subject, BodyFileId = await bodies.StoreAsync(messageId, text, cancellationToken).ConfigureAwait(false), ParticipantCount = 1, ActivityId = activityId });
         email.Add(new EmailParticipant { Id = ids.NewId(), MessageId = messageId, Role = "to", Address = to, AddressKey = key, LeadId = step.LeadId, PersonId = step.PersonId });
         activities.Add(new Activity { Id = activityId, Kind = ActivityKinds.Email, Subject = subject, SearchKey = subject.ToLowerInvariant(), OwnerId = owner, At = now, OccurredAt = now, EmailMessageId = messageId, CreatedAt = now, UpdatedAt = now });
         Link(activityId, step);
