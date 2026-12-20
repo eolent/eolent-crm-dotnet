@@ -358,7 +358,8 @@ public sealed partial class EmailService(
         string? language;
         if (recipientKind == RecordKinds.Lead)
         {
-            lead = await leads.GetAsync(recipientId, cancellationToken).ConfigureAwait(false) ?? throw new EolentValidationException([new ValidationItem(CrmErrors.RecordInvalid, "recipient")]);
+            // An erased lead has only a placeholder left and a merged lead's facts live on the survivor: neither is a recipient, as an erased person is not.
+            lead = await leads.GetAsync(recipientId, cancellationToken).ConfigureAwait(false) is { ErasedAt: null, MergedIntoId: null } found ? found : throw new EolentValidationException([new ValidationItem(CrmErrors.RecordInvalid, "recipient")]);
             language = lead.Language;
         }
         else if (recipientKind == RecordKinds.Person)
@@ -389,7 +390,10 @@ public sealed partial class EmailService(
             throw new EolentValidationException([new ValidationItem(CrmErrors.FieldInvalid, "fields")]);
         }
 
-        return (subject, Merge(template.Body, values, "fields"), template.Language);
+        var body = Merge(template.Body, values, "fields");
+
+        // The filled-in text is what the caller will queue, so its length is checked after the fields are in, like the subject's.
+        return body.Length > 20_000 ? throw new EolentValidationException([new ValidationItem(CrmErrors.FieldInvalid, "fields")]) : (subject, body, template.Language);
     }
 
     /// <summary>The messages of one thread, oldest first.</summary>

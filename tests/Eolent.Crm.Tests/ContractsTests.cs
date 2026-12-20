@@ -352,6 +352,11 @@ public sealed class ContractsTests
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/api/v1/crm/emails", new { templateId = en, recipients = new[] { new { kind = "lead", id = lead } } })).Response.StatusCode);
         Assert.Equal(0, (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/timeline?filter[record]=lead:" + lead))).GetProperty("items").EnumerateArray().Count(static i => i.GetProperty("kind").GetString() == "email"));
 
+        // An erased lead is no recipient.
+        var gone = (await PostAsync(ann, "/api/v1/crm/leads", new { name = "Gone Away", email = "gone@example.test" })).Body.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await ann.PostAsync($"/api/v1/crm/leads/{gone}/actions/erase", CrmHost.Json(new { }))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/test/crm/render", new { module = "helpdesk", templateId = en, kind = "lead", id = gone, fields = new Dictionary<string, string> { ["helpdesk.number"] = "T-1", ["helpdesk.state"] = "x" } })).Response.StatusCode);
+
         // It needs Crm.Email.Send.
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(host.Client(CrmHost.Dan), "/test/crm/render", new { module = "helpdesk", templateId = en, kind = "lead", id = lead, fields = new Dictionary<string, string> { ["helpdesk.number"] = "T-1", ["helpdesk.state"] = "x" } })).Response.StatusCode);
     }

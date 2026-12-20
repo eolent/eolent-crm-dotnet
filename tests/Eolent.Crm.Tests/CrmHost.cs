@@ -342,7 +342,11 @@ public sealed class CrmHost : IAsyncDisposable
         return next;
     });
 
-    public Eolent.Crm.Contracts.ICrmModuleClient? ClientOf(string module) => _app.Services.CreateScope().ServiceProvider.GetRequiredService<Eolent.Crm.Contracts.ICrm>().ForModule(module);
+    public Eolent.Crm.Contracts.ICrmModuleClient ClientOf(string module)
+    {
+        using var scope = _app.Services.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<Eolent.Crm.Contracts.ICrm>().ForModule(module);
+    }
 
     public Task<int> RunMailboxPollAsync() => InScopeAsync(sp => sp.GetRequiredService<MailboxPollService>().RunAsync(20, CancellationToken.None));
 
