@@ -8,6 +8,7 @@ using Eolent.Crm.Application;
 using Eolent.Crm.Contracts;
 using Eolent.Crm.Domain;
 using Eolent.Identity.Contracts;
+using Eolent.Kernel.AspNetCore;
 using Eolent.Kernel.Authorization;
 using Eolent.Kernel.Data;
 using Eolent.Kernel.Errors;
@@ -51,6 +52,8 @@ public abstract class CrmDataContract
         public Caller? Current { get; } = new Caller(PrincipalKind.User, Ann, TenantA);
     }
 
+    private Eolent.Crm.Tests.FakeImap Imap { get; } = new();
+
     private ServiceProvider NewHost(TimeProvider? time = null)
     {
         var database = Guid.NewGuid().ToString();
@@ -69,8 +72,10 @@ public abstract class CrmDataContract
         services.AddEolentData<Context>((_, options) => UseProvider(options, database));
         services.AddEolentAudit();
         services.AddEolentSettings();
+        services.AddEolentDataProtection(new EolentDataProtectionOptions { ApplicationName = "crm-contract" });
         services.AddSingleton<IPrincipalDirectory>(new Directory());
         services.AddSingleton<ICallerAccessor>(new Callers());
+        services.AddSingleton<IMailboxReader>(Imap);
         return services.BuildServiceProvider(validateScopes: true);
     }
 
@@ -822,5 +827,61 @@ public abstract class CrmDataContract
         Assert.True(stale.Items[0].NoNextStep);
         Assert.False(stale.Items[0].NoRecentActivity);
         Assert.Equal(1, (await reports.FunnelAsync(filter, CancellationToken.None)).Stages.Single().Entered);
+    }
+
+    [Fact]
+    [Trait("requirement", "E4")]
+    [Trait("requirement", "D3")]
+    public async Task Mailboxes_are_read_once_even_when_two_runs_race_and_a_removal_erases_everything_of_the_mailbox_on_the_database()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        Imap.AddFolder("INBOX");
+        Guid mailboxId;
+        await using (var scope = host.CreateAsyncScope())
+        {
+            var sp = scope.ServiceProvider;
+            await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("Lena", "lena@example.test"), CancellationToken.None);
+            mailboxId = (await sp.GetRequiredService<MailboxService>().CreateAsync(new NewMailbox("Sales", "imap.example.test", 993, "sales@example.test", "Pa55-word", null), CancellationToken.None)).Id;
+        }
+
+        async Task<int> RunAsync()
+        {
+            await using var scope = host.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<MailboxPollService>().RunAsync(20, CancellationToken.None);
+        }
+
+        await RunAsync();
+        for (var i = 0; i < 5; i++)
+        {
+            Imap.Add("INBOX", new Eolent.Kernel.Mail.InboundMailMessage($"<m{i}@x>", new Eolent.Kernel.Mail.InboundMailAddress("lena@example.test"), [new Eolent.Kernel.Mail.InboundMailAddress("sales@example.test")], "Offer", DateTimeOffset.UtcNow, [], Text: "Body"));
+        }
+
+        // Two runs at once read the same five messages: each message is logged once, whichever run gets there first.
+        await Task.WhenAll(RunAsync(), RunAsync());
+        await using (var scope = host.CreateAsyncScope())
+        {
+            var emails = scope.ServiceProvider.GetRequiredService<IEmailStore>();
+            var messages = await emails.GetTrackedMessagesOfMailboxAsync(mailboxId, 100, CancellationToken.None);
+            Assert.Equal(5, messages.Count);
+            Assert.Equal(5, messages.Select(static m => m.MessageId).Distinct().Count());
+            Assert.All(messages, static m => Assert.NotNull(m.ActivityId));
+            var folder = Assert.Single(await scope.ServiceProvider.GetRequiredService<IMailboxStore>().GetFoldersAsync(mailboxId, CancellationToken.None));
+            Assert.Equal(5L, folder.LastUid);
+        }
+
+        await using (var scope = host.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<MailboxService>().RemoveAsync(mailboxId, CancellationToken.None);
+        }
+
+        await using (var scope = host.CreateAsyncScope())
+        {
+            var sp = scope.ServiceProvider;
+            Assert.Empty(await sp.GetRequiredService<IEmailStore>().GetTrackedMessagesOfMailboxAsync(mailboxId, 100, CancellationToken.None));
+            Assert.Null(await sp.GetRequiredService<IMailboxStore>().GetAsync(mailboxId, CancellationToken.None));
+            Assert.Empty(await sp.GetRequiredService<IMailboxStore>().GetFoldersAsync(mailboxId, CancellationToken.None));
+            Assert.False(await sp.GetRequiredService<IEmailStore>().MessageExistsAsync("<m0@x>", CancellationToken.None));
+        }
     }
 }

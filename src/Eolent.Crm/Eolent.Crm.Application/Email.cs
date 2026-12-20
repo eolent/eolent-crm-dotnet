@@ -80,6 +80,9 @@ public interface IEmailStore
     /// <summary>Whether a thread with this key exists.</summary>
     Task<bool> ThreadKeyExistsAsync(string threadKey, CancellationToken cancellationToken);
 
+    /// <summary>Up to <paramref name="max"/> messages that were read from the mailbox, tracked for removal (PRD D3).</summary>
+    Task<IReadOnlyList<EmailMessage>> GetTrackedMessagesOfMailboxAsync(Guid mailboxId, int max, CancellationToken cancellationToken);
+
     /// <summary>Removes a thread.</summary>
     void Remove(EmailThread thread);
 

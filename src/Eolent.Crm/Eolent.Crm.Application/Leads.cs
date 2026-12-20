@@ -113,6 +113,9 @@ public static class CrmEvents
     /// <summary>An e-mail was received and logged or put on the review list (ids and counts only).</summary>
     public const string EmailReceived = "crm.email.received";
 
+    /// <summary>A mailbox failed repeatedly and was marked failed (the mailbox id only, never a credential).</summary>
+    public const string MailboxFailed = "crm.mailbox.failed";
+
     /// <summary>An e-mail was sent from the CRM (ids only).</summary>
     public const string EmailSent = "crm.email.sent";
 

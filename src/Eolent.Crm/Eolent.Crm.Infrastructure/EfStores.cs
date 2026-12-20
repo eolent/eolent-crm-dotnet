@@ -551,6 +551,10 @@ public sealed class EfEmailStore(EolentDbContext context) : IEmailStore
     public Task<bool> ThreadKeyExistsAsync(string threadKey, CancellationToken cancellationToken) => context.Set<EmailThread>().AnyAsync(t => t.ThreadKey == threadKey, cancellationToken);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<EmailMessage>> GetTrackedMessagesOfMailboxAsync(Guid mailboxId, int max, CancellationToken cancellationToken)
+        => await context.Set<EmailMessage>().Where(m => m.MailboxId == mailboxId).OrderBy(static m => m.Id).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
     public void Remove(EmailThread thread) => context.Set<EmailThread>().Remove(thread);
 
     /// <inheritdoc />
@@ -963,4 +967,39 @@ public sealed class EfReportStore(EolentDbContext context) : IReportStore
             .Select(static c => new ReportStageChange(c.ProfileId, c.FromStage, c.ToStage, c.ChangedAt))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
     }
+}
+
+
+/// <summary>The store of mailboxes and their folders (PRD E4).</summary>
+public sealed class EfMailboxStore(EolentDbContext context) : IMailboxStore
+{
+    /// <inheritdoc />
+    public Task<Mailbox?> GetAsync(Guid id, CancellationToken cancellationToken) => context.Set<Mailbox>().SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Mailbox>> ListAsync(CancellationToken cancellationToken)
+        => await context.Set<Mailbox>().AsNoTracking().Where(static m => m.Status != MailboxStatuses.Removing).OrderBy(static m => m.Name).ThenBy(static m => m.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Mailbox>> ListActiveAsync(int max, CancellationToken cancellationToken)
+        => await context.Set<Mailbox>().AsNoTracking().Where(static m => m.Status == MailboxStatuses.Active).OrderBy(static m => m.LastPolledAt).ThenBy(static m => m.Id).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<MailboxFolder>> GetFoldersAsync(Guid mailboxId, CancellationToken cancellationToken)
+        => await context.Set<MailboxFolder>().Where(f => f.MailboxId == mailboxId).OrderBy(static f => f.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public Task<MailboxFolder?> GetFolderAsync(Guid id, CancellationToken cancellationToken) => context.Set<MailboxFolder>().SingleOrDefaultAsync(f => f.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public void Add(Mailbox mailbox) => context.Set<Mailbox>().Add(mailbox);
+
+    /// <inheritdoc />
+    public void Add(MailboxFolder folder) => context.Set<MailboxFolder>().Add(folder);
+
+    /// <inheritdoc />
+    public void Remove(Mailbox mailbox) => context.Set<Mailbox>().Remove(mailbox);
+
+    /// <inheritdoc />
+    public void Remove(MailboxFolder folder) => context.Set<MailboxFolder>().Remove(folder);
 }

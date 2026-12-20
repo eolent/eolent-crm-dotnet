@@ -7,6 +7,8 @@
 
   <ItemGroup>
     <PackageReference Include="Eolent.Kernel.Data" />
+    <PackageReference Include="Eolent.Kernel.Http" />
+    <PackageReference Include="MailKit" />
     <ProjectReference Include="..\Eolent.Crm.Application\Eolent.Crm.Application.csproj" />
     <ProjectReference Include="..\Eolent.Crm.Contracts\Eolent.Crm.Contracts.csproj" />
     <ProjectReference Include="..\Eolent.Crm.Domain\Eolent.Crm.Domain.csproj" />

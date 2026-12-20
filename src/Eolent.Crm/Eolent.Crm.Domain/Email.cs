@@ -111,6 +111,9 @@ public sealed class EmailMessage : ITenantScoped
 
     /// <summary>The <c>email</c> activity that shows it on the records.</summary>
     public Guid? ActivityId { get; set; }
+
+    /// <summary>The mailbox the message was read from (PRD E4), or null; the message is erased with the mailbox (PRD D3).</summary>
+    public Guid? MailboxId { get; set; }
 }
 
 /// <summary>An address on a logged message and the record it was matched to (PRD E1, E3). Erasure removes the row.</summary>

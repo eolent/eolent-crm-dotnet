@@ -50,7 +50,10 @@ public sealed class CrmInboundMailHandler(
     private const int MaxAddresses = 20;
 
     /// <inheritdoc />
-    public async Task HandleAsync(InboundMailMessage message, CancellationToken cancellationToken)
+    public Task HandleAsync(InboundMailMessage message, CancellationToken cancellationToken) => HandleAsync(message, null, cancellationToken);
+
+    /// <summary>Logs a message that was read from the mailbox <paramref name="mailboxId"/> (PRD E4), or one that came by the inbound endpoint (null); the message is erased with the mailbox (PRD D3).</summary>
+    public async Task HandleAsync(InboundMailMessage message, Guid? mailboxId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         // Everything is cut to the width of its column once, here, so the lookup, the thread and the stored row agree on one value.
@@ -136,6 +139,7 @@ public sealed class CrmInboundMailHandler(
             AttachmentsJson = message.Attachments.Count == 0 ? null : JsonSerializer.Serialize(message.Attachments.Select(static a => new AttachmentName(a.Name, a.Size))),
             ReviewState = activityId is null ? "pending" : null,
             ActivityId = activityId,
+            MailboxId = mailboxId,
         });
         if (activityId is { } aid)
         {
