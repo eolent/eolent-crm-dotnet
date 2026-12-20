@@ -901,7 +901,7 @@ public sealed class EfReportStore(EolentDbContext context) : IReportStore
         var opportunities = context.Set<Opportunity>();
         var stages = context.Set<PipelineStage>();
         return await context.Set<Lead>().AsNoTracking()
-            .Where(l => l.CreatedAt >= filter.From && l.CreatedAt <= filter.To && (filter.OwnerId == null || l.OwnerId == filter.OwnerId) && (filter.Source == null || l.Source == filter.Source))
+            .Where(l => l.ErasedAt == null && l.Status != LeadStatuses.Merged && l.CreatedAt >= filter.From && l.CreatedAt <= filter.To && (filter.OwnerId == null || l.OwnerId == filter.OwnerId) && (filter.Source == null || l.Source == filter.Source))
             .Select(l => new ReportLeadRow(
                 l.Source,
                 changes.Any(c => c.LeadId == l.Id && c.ToStatus == LeadStatuses.Qualified),
@@ -939,8 +939,8 @@ public sealed class EfReportStore(EolentDbContext context) : IReportStore
         }
 
         // The links of open steps, and the activities, of the opportunities in two set-based reads.
-        var ids = rows.Select(static r => r.Id).ToHashSet();
-        var links = context.Set<ActivityLink>().AsNoTracking().Where(l => l.RecordKind == RecordKinds.Opportunity && l.RecordId != null);
+        var ids = rows.Select(static r => (Guid?)r.Id).ToList();
+        var links = context.Set<ActivityLink>().AsNoTracking().Where(l => l.RecordKind == RecordKinds.Opportunity && ids.Contains(l.RecordId));
         var steps = await links.Join(context.Set<Activity>().AsNoTracking().Where(EfActivityStore.OpenStep(now)), static l => l.ActivityId, static a => a.Id, static (l, _) => l.RecordId)
             .Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
         var last = await links.Join(context.Set<Activity>().AsNoTracking().Where(a => a.At <= now), static l => l.ActivityId, static a => a.Id, static (l, a) => new { l.RecordId, a.At })

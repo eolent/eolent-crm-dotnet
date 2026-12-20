@@ -156,7 +156,7 @@ public sealed class ReportService(IReportStore store, ISettings settings, ITenan
         => [.. (await store.GetLeadRowsAsync(filter, cancellationToken).ConfigureAwait(false)).GroupBy(static r => r.Source).OrderBy(static g => g.Key, StringComparer.Ordinal)
             .Select(static g => new SourceConversion(g.Key, g.Count(), g.Count(static r => r.Qualified), g.Count(static r => r.Converted), g.Count(static r => r.WonOpportunity)))];
 
-    /// <summary>Q4: win rate, average won value, sales cycle and velocity.</summary>
+    /// <summary>Q4: win rate, average won value, sales cycle and velocity; the velocity of a currency uses the open opportunities of that currency.</summary>
     public async Task<SalesReport> SalesAsync(ReportFilter filter, CancellationToken cancellationToken)
     {
         var kinds = (await store.GetStagesAsync(filter.PipelineId, cancellationToken).ConfigureAwait(false)).ToDictionary(static s => s.Id, static s => s.Kind);
@@ -164,7 +164,9 @@ public sealed class ReportService(IReportStore store, ISettings settings, ITenan
         var closed = all.Where(o => o.ClosedAt is { } c && c >= filter.From && c <= filter.To).ToList();
         var won = closed.Where(o => kinds.GetValueOrDefault(o.StageId) == StageKinds.Won).ToList();
         var lost = closed.Count(o => kinds.GetValueOrDefault(o.StageId) == StageKinds.Lost);
-        var open = all.Count(o => o.ClosedAt is null || o.ClosedAt > filter.To);
+        var stillOpen = all.Where(o => o.ClosedAt is null || o.ClosedAt > filter.To).ToList();
+        var open = stillOpen.Count;
+        var openBy = stillOpen.GroupBy(static o => o.Currency ?? string.Empty).ToDictionary(static g => g.Key, static g => g.Count(), StringComparer.Ordinal);
         double? rate = won.Count + lost == 0 ? null : (double)won.Count / (won.Count + lost);
         var currencies = new List<SalesCurrency>();
         foreach (var group in won.GroupBy(static o => o.Currency ?? string.Empty).OrderBy(static g => g.Key, StringComparer.Ordinal))
@@ -173,7 +175,7 @@ public sealed class ReportService(IReportStore store, ISettings settings, ITenan
             var average = valued.Count == 0 ? 0m : valued.Average(static o => o.Value!.Value);
             var cycles = group.Select(static o => (o.ClosedAt!.Value - o.CreatedAt).TotalDays).Order().ToList();
             double? meanCycle = cycles.Count == 0 ? null : cycles.Average();
-            double? velocity = rate is { } r && meanCycle is > 0 ? open * r * (double)average / meanCycle : null;
+            double? velocity = rate is { } r && meanCycle is > 0 ? openBy.GetValueOrDefault(group.Key) * r * (double)average / meanCycle : null;
             currencies.Add(new SalesCurrency(group.Key.Length == 0 ? null : group.Key, group.Count(), average, meanCycle, Median(cycles), velocity));
         }
 

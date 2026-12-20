@@ -4,6 +4,8 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using Eolent.Crm.Application;
+using Microsoft.Extensions.DependencyInjection;
 using System.Threading.Tasks;
 
 namespace Eolent.Crm.Tests;
@@ -21,7 +23,7 @@ public sealed class ReportTests
         }
 
         var response = await client.SendAsync(request);
-        return (response, await CrmHost.ReadAsync(response));
+        return (response, response.StatusCode == HttpStatusCode.NoContent ? default : await CrmHost.ReadAsync(response));
     }
 
     private static string Range => $"from={DateTime.UtcNow.AddDays(-1):yyyy-MM-dd}&to={DateTime.UtcNow.AddDays(1):yyyy-MM-dd}";
@@ -80,6 +82,8 @@ public sealed class ReportTests
         await MoveAsync(await DealAsync("C", 200), "lost", "price");
         await MoveAsync(await DealAsync("D", 300), "qualified");
         var e = await DealAsync("E", null);
+        await MoveAsync(await DealAsync("F", 400, "USD"), "won");
+        await DealAsync("G", 10, "USD");
 
         var pipeline = (await ReportAsync(ann, "pipeline")).GetProperty("items").EnumerateArray().ToList();
         var qualified = pipeline.Single(static s => s.GetProperty("name").GetString() == "qualified");
@@ -88,14 +92,14 @@ public sealed class ReportTests
         Assert.Equal("EUR", qualified.GetProperty("totals")[0].GetProperty("currency").GetString());
         Assert.True(qualified.GetProperty("totals")[0].GetProperty("weighted").GetDecimal() < 300m);
         var fresh = pipeline.Single(static s => s.GetProperty("name").GetString() == "new");
-        Assert.Equal(1, fresh.GetProperty("count").GetInt32());
-        Assert.Equal(0, fresh.GetProperty("totals").GetArrayLength());
+        Assert.Equal(2, fresh.GetProperty("count").GetInt32());
+        Assert.Equal(1, fresh.GetProperty("totals").GetArrayLength());
         Assert.Equal(0, pipeline.Single(static s => s.GetProperty("name").GetString() == "won").GetProperty("count").GetInt32());
 
         var figures = await ReportAsync(ann, "sales");
-        Assert.Equal((2, 1, 2), (figures.GetProperty("won").GetInt32(), figures.GetProperty("lost").GetInt32(), figures.GetProperty("open").GetInt32()));
-        Assert.Equal(2d / 3d, figures.GetProperty("winRate").GetDouble(), 6);
-        var eur = figures.GetProperty("currencies")[0];
+        Assert.Equal((3, 1, 3), (figures.GetProperty("won").GetInt32(), figures.GetProperty("lost").GetInt32(), figures.GetProperty("open").GetInt32()));
+        Assert.Equal(3d / 4d, figures.GetProperty("winRate").GetDouble(), 6);
+        var eur = figures.GetProperty("currencies").EnumerateArray().Single(static c => c.GetProperty("currency").GetString() == "EUR");
         Assert.Equal((2, 750m), (eur.GetProperty("won").GetInt32(), eur.GetProperty("averageWonValue").GetDecimal()));
         Assert.True(eur.GetProperty("medianCycleDays").GetDouble() >= 0);
 
@@ -106,12 +110,12 @@ public sealed class ReportTests
 
         // Stale deals: E and D have no next step; a task due later gives D one and D has a recent activity.
         var stale = (await ReportAsync(ann, "stale-deals")).GetProperty("items").EnumerateArray().Select(static s => s.GetProperty("name").GetString()).Order().ToList();
-        Assert.Equal(["D", "E"], stale);
+        Assert.Equal(["D", "E", "G"], stale);
         var d = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/opportunities"))).GetProperty("items").EnumerateArray().Single(static o => o.GetProperty("name").GetString() == "D");
         Assert.Equal(HttpStatusCode.Created, (await SendAsync(ann, "/api/v1/crm/activities", new { kind = "task", subject = "Call", dueAt = DateTime.UtcNow.AddDays(3), links = new[] { new { kind = "opportunity", recordId = d.GetProperty("id").GetGuid() } } })).Response.StatusCode);
         var after = (await ReportAsync(ann, "stale-deals")).GetProperty("items").EnumerateArray().Select(static s => s.GetProperty("name").GetString()).ToList();
-        Assert.Equal(["E"], after);
-        Assert.Equal(e.GetProperty("id").GetGuid(), (await ReportAsync(ann, "stale-deals")).GetProperty("items")[0].GetProperty("id").GetGuid());
+        Assert.Equal(["E", "G"], after);
+        Assert.Contains((await ReportAsync(ann, "stale-deals")).GetProperty("items").EnumerateArray(), i => i.GetProperty("id").GetGuid() == e.GetProperty("id").GetGuid());
     }
 
     [Fact]
@@ -134,6 +138,12 @@ public sealed class ReportTests
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(ann, $"/api/v1/crm/leads/{qualified.GetProperty("id").GetGuid()}/actions/set-status", new { status = "qualified" }, qualified)).Response.StatusCode);
         var (converted, lead) = await SendAsync(ann, $"/api/v1/crm/leads/{referral.GetProperty("id").GetGuid()}/actions/convert", new { person = new { }, opportunity = new { } }, referral);
         Assert.Equal(HttpStatusCode.OK, converted.StatusCode);
+
+        var duplicate = await LeadAsync("Dup Licate", "d@example.test", "web");
+        var erasedLead = await LeadAsync("Gone Lead", "g@example.test", "web");
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(ann, $"/api/v1/crm/leads/{erasedLead.GetProperty("id").GetGuid()}/actions/erase", null)).Response.StatusCode);
+        var survivorNow = await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/leads/" + qualified.GetProperty("id").GetGuid()));
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(ann, $"/api/v1/crm/leads/{qualified.GetProperty("id").GetGuid()}/actions/merge", new { otherLeadId = duplicate.GetProperty("id").GetGuid() }, survivorNow)).Response.StatusCode);
 
         var sources = (await ReportAsync(ann, "conversion-by-source")).GetProperty("items").EnumerateArray().ToDictionary(static s => s.GetProperty("source").GetString()!);
         Assert.Equal((2, 1, 0, 0), (sources["web"].GetProperty("leads").GetInt32(), sources["web"].GetProperty("qualified").GetInt32(), sources["web"].GetProperty("converted").GetInt32(), sources["web"].GetProperty("convertedWithWon").GetInt32()));
@@ -179,5 +189,48 @@ public sealed class ReportTests
         Assert.Equal(("qualified", 2), (transition.GetProperty("from").GetString(), transition.GetProperty("count").GetInt32()));
         Assert.True(transition.GetProperty("medianDays").GetDouble() >= 0);
         Assert.Empty((await ReportAsync(ann, "lifecycle-funnel", "&ownerId=" + CrmHost.Bob)).GetProperty("stages").EnumerateArray());
+    }
+
+    private sealed class FixedStore(params ReportOpportunity[] deals) : IReportStore
+    {
+        public Task<System.Collections.Generic.IReadOnlyList<ReportStage>> GetStagesAsync(Guid? pipelineId, System.Threading.CancellationToken cancellationToken)
+            => Task.FromResult<System.Collections.Generic.IReadOnlyList<ReportStage>>([new(WonStage, Pipeline, "won", "won", 5), new(OpenStage, Pipeline, "new", "open", 1)]);
+
+        public Task<System.Collections.Generic.IReadOnlyList<ReportOpportunity>> GetOpportunitiesAsync(ReportFilter filter, System.Threading.CancellationToken cancellationToken)
+            => Task.FromResult<System.Collections.Generic.IReadOnlyList<ReportOpportunity>>(deals);
+
+        public Task<System.Collections.Generic.IReadOnlyList<ReportLeadRow>> GetLeadRowsAsync(ReportFilter filter, System.Threading.CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<System.Collections.Generic.IReadOnlyList<ReportActivityCount>> GetDoneActivitiesAsync(ReportFilter filter, System.Threading.CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<System.Collections.Generic.IReadOnlyList<ReportOverdue>> GetOverdueTasksAsync(Guid? ownerId, DateTimeOffset now, System.Threading.CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<System.Collections.Generic.IReadOnlyList<ReportStaleRow>> GetOpenOpportunitiesAsync(ReportFilter filter, DateTimeOffset now, System.Threading.CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<System.Collections.Generic.IReadOnlyList<ReportStageChange>> GetStageChangesAsync(ReportFilter filter, System.Threading.CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private static readonly Guid Pipeline = Guid.NewGuid();
+    private static readonly Guid WonStage = Guid.NewGuid();
+    private static readonly Guid OpenStage = Guid.NewGuid();
+
+    [Fact]
+    [Trait("requirement", "Q4")]
+    public async Task Velocity_uses_the_open_deals_of_the_same_currency_only()
+    {
+        await using var host = new CrmHost();
+        var start = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        ReportOpportunity Won(string currency) => new(Guid.NewGuid(), "w", Pipeline, WonStage, 100m, currency, 100, null, "web", start, start.AddDays(10));
+        ReportOpportunity Open(string currency) => new(Guid.NewGuid(), "o", Pipeline, OpenStage, 100m, currency, 10, null, "web", start, null);
+        var store = new FixedStore(Won("EUR"), Won("USD"), Open("EUR"), Open("USD"), Open("USD"), Open("USD"));
+        var report = await host.InScopeAsync(async sp =>
+        {
+            var service = new ReportService(store, sp.GetRequiredService<Eolent.Kernel.Settings.ISettings>(), sp.GetRequiredService<Eolent.Kernel.Tenants.ITenantContext>(), TimeProvider.System);
+            return await service.SalesAsync(new ReportFilter(start, start.AddDays(30)), System.Threading.CancellationToken.None);
+        });
+
+        // Win rate 1 (no lost), average won 100, cycle 10 days: velocity is open of that currency times 100 / 10.
+        Assert.Equal(10d, report.Currencies.Single(static c => c.Currency == "EUR").Velocity);
+        Assert.Equal(30d, report.Currencies.Single(static c => c.Currency == "USD").Velocity);
     }
 }
