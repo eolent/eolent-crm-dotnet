@@ -684,7 +684,11 @@ public sealed class EfRuleStore(EolentDbContext context) : IRuleStore
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<AssignmentTurn>> GetTurnsAsync(string poolKey, CancellationToken cancellationToken)
-        => await context.Set<AssignmentTurn>().Where(t => t.PoolKey == poolKey).ToListAsync(cancellationToken).ConfigureAwait(false);
+    {
+        var saved = await context.Set<AssignmentTurn>().Where(t => t.PoolKey == poolKey).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var pending = context.ChangeTracker.Entries<AssignmentTurn>().Where(e => e.State == EntityState.Added && e.Entity.PoolKey == poolKey).Select(static e => e.Entity);
+        return [.. saved.Concat(pending)];
+    }
 
     /// <inheritdoc />
     public void Add(Rule rule) => context.Set<Rule>().Add(rule);

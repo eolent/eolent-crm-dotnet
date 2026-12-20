@@ -400,17 +400,18 @@ public sealed class ContractsTests
 
     [Fact]
     [Trait("requirement", "K4")]
-    public void The_module_reads_parties_through_their_contracts_and_maps_none_of_their_tables()
+    public async Task The_module_reads_parties_through_their_contracts_and_maps_none_of_their_tables()
     {
-        string[] inside = ["Eolent.Parties.Application", "Eolent.Parties.Domain", "Eolent.Parties.Infrastructure", "Eolent.Parties.Api"];
+        // Of the Parties assemblies only the Contracts are referenced (names, so no other Parties assembly can be added unnoticed).
         foreach (var assembly in new[] { typeof(Eolent.Crm.Contracts.ICrm), typeof(Eolent.Crm.Application.LeadService), typeof(Eolent.Crm.Infrastructure.EfMailboxStore), typeof(Eolent.Crm.Api.CrmModule) }.Select(static t => t.Assembly))
         {
-            Assert.DoesNotContain(assembly.GetReferencedAssemblies(), r => inside.Contains(r.Name));
+            Assert.All(assembly.GetReferencedAssemblies().Select(static r => r.Name!).Where(static n => n.StartsWith("Eolent.Parties", StringComparison.Ordinal)), static n => Assert.Equal("Eolent.Parties.Contracts", n));
         }
 
-        var tables = typeof(Eolent.Crm.Infrastructure.EfMailboxStore).Assembly.GetTypes().Where(static t => t.Name == "CrmModel").ToList();
-        Assert.NotEmpty(tables);
-        var source = System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "../../../../../src/Eolent.Crm/Eolent.Crm.Infrastructure/CrmModel.cs"));
-        Assert.DoesNotContain("parties_", source, StringComparison.Ordinal);
+        // The tables are the model's, so moving code around cannot hide one: every table of a CRM entity is the CRM's own.
+        await using var host = new CrmHost();
+        var tables = await host.CrmTablesAsync();
+        Assert.True(tables.Count > 20);
+        Assert.All(tables, static t => Assert.StartsWith("crm_", t, StringComparison.Ordinal));
     }
 }

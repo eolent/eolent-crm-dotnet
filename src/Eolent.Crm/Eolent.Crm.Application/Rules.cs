@@ -49,7 +49,7 @@ public interface IRuleStore
     /// <summary>The leads with an entry that expired and is not yet accounted for in the score, the longest waiting first, at most <paramref name="max"/>.</summary>
     Task<IReadOnlyList<Guid>> GetLeadsWithExpiredEntriesAsync(DateTimeOffset now, int max, CancellationToken cancellationToken);
 
-    /// <summary>The turns of a round-robin pool, tracked.</summary>
+    /// <summary>The turns of a round-robin pool, tracked: the saved ones and those added to the current unit of work.</summary>
     Task<IReadOnlyList<AssignmentTurn>> GetTurnsAsync(string poolKey, CancellationToken cancellationToken);
 
     /// <summary>Whether a nurture step exists for the rule and recipient.</summary>
@@ -84,8 +84,6 @@ public interface IRuleStore
 /// </summary>
 public sealed class RoundRobin(IRuleStore store, IIdGenerator ids, TimeProvider time)
 {
-    // Turns added in this unit of work and not saved yet: the store does not return them, and a second turn in the same unit must see them or it would add a second row for the same person.
-    private readonly List<AssignmentTurn> _added = [];
 
     /// <summary>The next person of <paramref name="poolKey"/> among <paramref name="candidates"/>, or null when there is none; records the turn without saving.</summary>
     public async Task<Guid?> NextAsync(string poolKey, IReadOnlyCollection<Guid> candidates, CancellationToken cancellationToken)
@@ -98,8 +96,8 @@ public sealed class RoundRobin(IRuleStore store, IIdGenerator ids, TimeProvider 
             return null;
         }
 
-        var turns = (await store.GetTurnsAsync(poolKey, cancellationToken).ConfigureAwait(false)).ToList();
-        turns.AddRange(_added.Where(a => a.PoolKey == poolKey && !turns.Any(t => t.UserId == a.UserId)));
+        // The store also returns the turns this unit of work added and has not saved: a second turn in the same unit must see them, or it would add a second row for the same person. A rolled-back unit forgets them.
+        var turns = await store.GetTurnsAsync(poolKey, cancellationToken).ConfigureAwait(false);
         var byUser = turns.ToDictionary(static t => t.UserId);
         var next = people.OrderBy(p => byUser.TryGetValue(p, out var t) ? t.AssignedAt : DateTimeOffset.MinValue).ThenBy(static p => p).First();
 
@@ -113,9 +111,7 @@ public sealed class RoundRobin(IRuleStore store, IIdGenerator ids, TimeProvider 
         }
         else
         {
-            var added = new AssignmentTurn { Id = ids.NewId(), PoolKey = poolKey, UserId = next, AssignedAt = stamp };
-            _added.Add(added);
-            store.Add(added);
+            store.Add(new AssignmentTurn { Id = ids.NewId(), PoolKey = poolKey, UserId = next, AssignedAt = stamp });
         }
 
         return next;

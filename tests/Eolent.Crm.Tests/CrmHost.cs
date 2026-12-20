@@ -356,6 +356,9 @@ public sealed class CrmHost : IAsyncDisposable
         return (IReadOnlyList<Guid?>)turns;
     });
 
+    /// <summary>The tables the CRM's own entity types are mapped to.</summary>
+    public Task<IReadOnlyList<string>> CrmTablesAsync() => InScopeAsync(sp => Task.FromResult((IReadOnlyList<string>)[.. sp.GetRequiredService<EolentDbContext>().Model.GetEntityTypes().Where(static t => t.ClrType.Namespace?.StartsWith("Eolent.Crm", StringComparison.Ordinal) == true).Select(static t => t.GetTableName() ?? string.Empty)]));
+
     public Eolent.Crm.Contracts.ICrmModuleClient ClientOf(string module)
     {
         using var scope = _app.Services.CreateScope();
