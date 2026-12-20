@@ -138,8 +138,8 @@ public sealed class RuleFiring : ITenantScoped
     public DateTimeOffset FiredAt { get; set; }
 }
 
-/// <summary>Who a round-robin rule assigned last (PRD RL4): one row per rule.</summary>
-public sealed class AssignmentCursor : ITenantScoped
+/// <summary>When a person was last assigned in a round-robin pool (PRD RL4, K1): one row per pool and person. The pool of a rule is <c>crm:rule:&lt;id&gt;</c>, that of a module <c>&lt;module&gt;:&lt;name&gt;</c>.</summary>
+public sealed class AssignmentTurn : ITenantScoped
 {
     /// <summary>The identifier.</summary>
     public Guid Id { get; set; }
@@ -147,14 +147,14 @@ public sealed class AssignmentCursor : ITenantScoped
     /// <summary>The tenant.</summary>
     public Guid TenantId { get; set; }
 
-    /// <summary>The rule; unique.</summary>
-    public Guid RuleId { get; set; }
+    /// <summary>The pool.</summary>
+    public string PoolKey { get; set; } = string.Empty;
 
-    /// <summary>The user assigned last.</summary>
-    public Guid LastAssignedUserId { get; set; }
+    /// <summary>The user.</summary>
+    public Guid UserId { get; set; }
 
-    /// <summary>When.</summary>
-    public DateTimeOffset LastAssignedAt { get; set; }
+    /// <summary>When the user was assigned last; strictly increasing within a pool.</summary>
+    public DateTimeOffset AssignedAt { get; set; }
 }
 
 /// <summary>The states of a nurture step (PRD RL6).</summary>

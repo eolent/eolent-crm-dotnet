@@ -234,8 +234,19 @@ public sealed class SignalService(
 }
 
 /// <summary>What other modules use of the CRM (PRD K1): the operations of the Contracts over the module's own services.</summary>
-public sealed class CrmFacade(LeadService leads, SignalService signals, ActivityService activities, ProfileService profiles, ICallerAccessor callers, IPermissionChecker permissions) : ICrm
+public sealed class CrmFacade(LeadService leads, SignalService signals, ActivityService activities, ProfileService profiles, RoundRobin roundRobin, EmailService email, ICallerAccessor callers, IPermissionChecker permissions) : ICrm
 {
+    /// <inheritdoc />
+    public ICrmModuleClient ForModule(string moduleName)
+    {
+        if (moduleName is null || !System.Text.RegularExpressions.Regex.IsMatch(moduleName, "^[a-z][a-z0-9-]{1,39}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200)) || EmailService.ReservedPrefixes.Contains(moduleName))
+        {
+            throw new ArgumentException("A module name is lower-case letters, digits and hyphens, starting with a letter, and not one the CRM reserves.", nameof(moduleName));
+        }
+
+        return new CrmModuleClient(moduleName, roundRobin, email, callers, permissions);
+    }
+
     /// <inheritdoc />
     public Task<Guid> CreateLeadAsync(NewLead lead, CancellationToken cancellationToken) => leads.CreateLeadAsync(lead, cancellationToken);
 
@@ -290,5 +301,45 @@ public sealed class CrmFacade(LeadService leads, SignalService signals, Activity
         {
             throw new Eolent.Kernel.Errors.EolentValidationException([Eolent.Kernel.Errors.ValidationItem.Invalid("record")]);
         }
+    }
+}
+
+/// <summary>The client of one module (PRD K1): its round-robin pools are named <c>&lt;module&gt;:&lt;name&gt;</c> and its template fields <c>&lt;module&gt;.&lt;field&gt;</c>.</summary>
+internal sealed class CrmModuleClient(string moduleName, RoundRobin roundRobin, EmailService email, ICallerAccessor callers, IPermissionChecker permissions) : ICrmModuleClient
+{
+    /// <inheritdoc />
+    public string ModuleName => moduleName;
+
+    /// <inheritdoc />
+    public async Task<Guid?> NextAssigneeAsync(string name, IReadOnlyCollection<Guid> candidates, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 100 || name.Any(char.IsControl))
+        {
+            throw new Eolent.Kernel.Errors.EolentValidationException([Eolent.Kernel.Errors.ValidationItem.Invalid("name")]);
+        }
+
+        return await roundRobin.NextAsync(moduleName + ":" + name.Trim(), candidates, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<CrmRenderedTemplate> RenderTemplateAsync(Guid templateId, CrmRecordRef recipient, IReadOnlyDictionary<string, string> fields, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipient);
+        ArgumentNullException.ThrowIfNull(fields);
+        var caller = callers.Current;
+        if (caller is null || !await permissions.HasAsync(caller, "Crm.Email.Send", cancellationToken).ConfigureAwait(false))
+        {
+            throw EolentException.Forbidden();
+        }
+
+        // Only this module's own fields: it cannot fill the CRM's or another module's.
+        if (fields.Keys.Any(k => !k.StartsWith(moduleName + ".", StringComparison.Ordinal)))
+        {
+            throw new Eolent.Kernel.Errors.EolentValidationException([Eolent.Kernel.Errors.ValidationItem.Invalid("fields")]);
+        }
+
+        var (subject, body, language) = await email.RenderAsync(templateId, recipient.Kind, recipient.Id, fields, cancellationToken).ConfigureAwait(false);
+        return new CrmRenderedTemplate(subject, body, language);
     }
 }

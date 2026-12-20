@@ -1,9 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Eolent.Kernel.Modules;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Eolent.Crm.Tests;
 
@@ -271,5 +276,132 @@ public sealed class ContractsTests
         Assert.All(seen, static o => Assert.Equal(JsonValueKind.Null, o.GetProperty("flagged").ValueKind));
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/v1/crm/opportunities?filter[flagged]=true")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await ann.GetAsync("/api/v1/crm/opportunities?filter[flagged]=maybe")).StatusCode);
+    }
+
+    private sealed class FixedScorer : Eolent.Crm.Application.ILeadScorer
+    {
+        public Task<IReadOnlyList<Eolent.Crm.Application.ScoreAward>> ScoreAsync(Eolent.Crm.Application.ScoringContext context, System.Threading.CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<Eolent.Crm.Application.ScoreAward>>(context.Rules.Count == 0 ? [] : [new Eolent.Crm.Application.ScoreAward(context.Rules[0].Id, 7)]);
+    }
+
+    private sealed class BobAssigns : Eolent.Crm.Application.IAssignmentRule
+    {
+        public Task<Guid?> ChooseOwnerAsync(Eolent.Crm.Domain.Lead lead, System.Threading.CancellationToken cancellationToken) => Task.FromResult<Guid?>(CrmHost.Bob);
+    }
+
+    [Fact]
+    [Trait("requirement", "K1")]
+    public async Task A_module_takes_turns_in_a_pool_of_its_own_and_a_rolled_back_turn_assigns_nobody()
+    {
+        await using var host = new CrmHost();
+        var a = Guid.Parse("00000000-0000-4000-8000-00000000000a");
+        var b = Guid.Parse("00000000-0000-4000-8000-00000000000b");
+        var c = Guid.Parse("00000000-0000-4000-8000-00000000000c");
+        var team = new[] { c, a, b };
+        var order = new List<Guid?>();
+        for (var i = 0; i < 6; i++)
+        {
+            order.Add(await host.NextAssigneeAsync("helpdesk", "team-1", team));
+        }
+
+        // A person never assigned comes first (by id), then the one assigned longest ago.
+        Assert.Equal([a, b, c, a, b, c], order);
+
+        // A new member is never assigned, so is next; the pool of another module, or of another name, is separate.
+        var d = Guid.Parse("00000000-0000-4000-8000-00000000000d");
+        Assert.Equal(d, await host.NextAssigneeAsync("helpdesk", "team-1", [a, b, c, d]));
+        Assert.Equal(a, await host.NextAssigneeAsync("sales-desk", "team-1", team));
+        Assert.Equal(a, await host.NextAssigneeAsync("helpdesk", "team-2", team));
+
+        // The turn is saved with the caller's unit of work: without the commit nobody was assigned.
+        Assert.Equal(a, await host.NextAssigneeAsync("helpdesk", "team-3", team, commit: false));
+        Assert.Equal(a, await host.NextAssigneeAsync("helpdesk", "team-3", team));
+        Assert.Null(await host.NextAssigneeAsync("helpdesk", "team-4", []));
+
+        // Names: lower-case letters, digits and hyphens; "crm" and the CRM's field prefixes are reserved.
+        Assert.Throws<ArgumentException>(() => host.ClientOf("crm"));
+        Assert.Throws<ArgumentException>(() => host.ClientOf("lead"));
+        Assert.Throws<ArgumentException>(() => host.ClientOf("Help Desk"));
+    }
+
+    [Fact]
+    [Trait("requirement", "K1")]
+    public async Task A_module_prepares_a_template_for_a_recipient_with_its_own_fields_and_a_missing_field_refuses()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var lead = (await PostAsync(ann, "/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test", language = "cs" })).Body.GetProperty("id").GetGuid();
+        var en = (await PostAsync(ann, "/api/v1/crm/email-templates", new { name = "Ticket", language = "en", subject = "Ticket {{helpdesk.number}}", body = "Hello {{lead.name}}, your ticket {{helpdesk.number}} is {{helpdesk.state}}." })).Body.GetProperty("id").GetGuid();
+        await PostAsync(ann, "/api/v1/crm/email-templates", new { name = "Ticket", language = "cs", subject = "Tiket {{helpdesk.number}}", body = "Dobrý den {{lead.name}}, tiket {{helpdesk.number}} je {{helpdesk.state}}." });
+        var fields = new { number = "T-42", state = "open" };
+
+        // Another module's field is accepted in a template, but the CRM's own, unknown ones are not.
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/api/v1/crm/email-templates", new { name = "Bad", language = "en", subject = "{{crm.x}}", body = "x" })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/api/v1/crm/email-templates", new { name = "Bad2", language = "en", subject = "{{lead.phone}}", body = "x" })).Response.StatusCode);
+
+        // The template of the recipient's language is used, with the CRM's fields about the recipient and the module's own.
+        var (ok, body) = await PostAsync(ann, "/test/crm/render", new { module = "helpdesk", templateId = en, kind = "lead", id = lead, fields = new Dictionary<string, string> { ["helpdesk.number"] = fields.number, ["helpdesk.state"] = fields.state } });
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        Assert.Equal("Tiket T-42", body.GetProperty("subject").GetString());
+        Assert.Equal("Dobrý den Eve Adams, tiket T-42 je open.", body.GetProperty("body").GetString());
+        Assert.Equal("cs", body.GetProperty("language").GetString());
+
+        // A field with no value refuses; a module cannot fill another module's or the CRM's fields; a template sent from a record (no values for the module's fields) is refused; nothing was logged.
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/test/crm/render", new { module = "helpdesk", templateId = en, kind = "lead", id = lead, fields = new Dictionary<string, string> { ["helpdesk.number"] = "T-1" } })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/test/crm/render", new { module = "helpdesk", templateId = en, kind = "lead", id = lead, fields = new Dictionary<string, string> { ["helpdesk.number"] = "T-1", ["helpdesk.state"] = "x", ["lead.name"] = "Mallory" } })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/api/v1/crm/emails", new { templateId = en, recipients = new[] { new { kind = "lead", id = lead } } })).Response.StatusCode);
+        Assert.Equal(0, (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/timeline?filter[record]=lead:" + lead))).GetProperty("items").EnumerateArray().Count(static i => i.GetProperty("kind").GetString() == "email"));
+
+        // It needs Crm.Email.Send.
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(host.Client(CrmHost.Dan), "/test/crm/render", new { module = "helpdesk", templateId = en, kind = "lead", id = lead, fields = new Dictionary<string, string> { ["helpdesk.number"] = "T-1", ["helpdesk.state"] = "x" } })).Response.StatusCode);
+    }
+
+    [Fact]
+    [Trait("requirement", "K2")]
+    public async Task A_module_replaces_the_scorer_and_decides_the_owner_through_the_extension_points()
+    {
+        await using var host = new CrmHost(static services =>
+        {
+            services.AddScoped<Eolent.Crm.Application.ILeadScorer, FixedScorer>();
+            services.AddScoped<Eolent.Crm.Application.IAssignmentRule, BobAssigns>();
+        });
+        var ann = host.Client(CrmHost.Ann);
+        await PostAsync(ann, "/api/v1/crm/rules", new { kind = "score", name = "Deployed", condition = new { trigger = "signal", signalKind = "first-deploy" }, action = new { points = 1 } });
+        var lead = (await PostAsync(host.Client(CrmHost.Robot), "/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" })).Body;
+        Assert.Equal(CrmHost.Bob, lead.GetProperty("ownerId").GetGuid());
+        await PostAsync(ann, "/api/v1/crm/signals", new { kind = "first-deploy", externalId = "d1", leadId = lead.GetProperty("id").GetGuid() });
+        var score = await CrmHost.ReadAsync(await ann.GetAsync($"/api/v1/crm/leads/{lead.GetProperty("id").GetGuid()}"));
+        // 7 points for the creation and 7 for the signal from the module's scorer; the rule's own point never counts.
+        Assert.Equal(14, score.GetProperty("score").GetInt32());
+    }
+
+    [Fact]
+    [Trait("requirement", "K3")]
+    public async Task An_application_without_the_module_starts_and_the_contract_is_not_there()
+    {
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Services.AddEolent(static modules => modules.AddModule(new Eolent.Audit.Api.AuditModule()));
+        await using var app = builder.Build();
+        await app.StartAsync();
+        Assert.Null(app.Services.GetService<Eolent.Crm.Contracts.ICrm>());
+        await app.StopAsync();
+    }
+
+    [Fact]
+    [Trait("requirement", "K4")]
+    public void The_module_reads_parties_through_their_contracts_and_maps_none_of_their_tables()
+    {
+        string[] inside = ["Eolent.Parties.Application", "Eolent.Parties.Domain", "Eolent.Parties.Infrastructure", "Eolent.Parties.Api"];
+        foreach (var assembly in new[] { typeof(Eolent.Crm.Contracts.ICrm), typeof(Eolent.Crm.Application.LeadService), typeof(Eolent.Crm.Infrastructure.EfMailboxStore), typeof(Eolent.Crm.Api.CrmModule) }.Select(static t => t.Assembly))
+        {
+            Assert.DoesNotContain(assembly.GetReferencedAssemblies(), r => inside.Contains(r.Name));
+        }
+
+        var tables = typeof(Eolent.Crm.Infrastructure.EfMailboxStore).Assembly.GetTypes().Where(static t => t.Name == "CrmModel").ToList();
+        Assert.NotEmpty(tables);
+        var source = System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "../../../../../src/Eolent.Crm/Eolent.Crm.Infrastructure/CrmModel.cs"));
+        Assert.DoesNotContain("parties_", source, StringComparison.Ordinal);
     }
 }

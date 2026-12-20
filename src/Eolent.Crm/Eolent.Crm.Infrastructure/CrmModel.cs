@@ -187,12 +187,13 @@ public sealed class CrmModel : IModuleModel
             e.Property(static x => x.TargetKey).HasMaxLength(60).IsRequired();
             e.HasIndex(static x => new { x.TenantId, x.RuleId, x.TriggerKey, x.TargetKey }).IsUnique();
         });
-        modelBuilder.Entity<AssignmentCursor>(e =>
+        modelBuilder.Entity<AssignmentTurn>(e =>
         {
-            e.ToTable("crm_assignment_cursors");
+            e.ToTable("crm_assignment_turns");
             e.HasKey(static x => x.Id);
             e.Property(static x => x.Id).ValueGeneratedNever();
-            e.HasIndex(static x => new { x.TenantId, x.RuleId }).IsUnique();
+            e.Property(static x => x.PoolKey).HasMaxLength(150).IsRequired();
+            e.HasIndex(static x => new { x.TenantId, x.PoolKey, x.UserId }).IsUnique();
         });
         modelBuilder.Entity<CrmProfile>(e =>
         {

@@ -146,7 +146,7 @@ public sealed class CrmHost : IAsyncDisposable
     /// <summary>A client with no credentials, as the mail provider's.</summary>
     public HttpClient Anonymous() => _app.GetTestClient();
 
-    public CrmHost()
+    public CrmHost(Action<IServiceCollection>? configure = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -181,6 +181,7 @@ public sealed class CrmHost : IAsyncDisposable
         builder.Services.AddSingleton<IPrincipalDirectory>(new Directory());
         builder.Services.AddSingleton<IMailSender>(Mail);
         builder.Services.AddSingleton<IMailboxReader>(Imap);
+        configure?.Invoke(builder.Services);
         builder.Services.AddEolentTestAuthentication(_issuer);
         // The identity module maps tokens to principals in its database; here the principals are the test tokens themselves.
         builder.Services.Replace(ServiceDescriptor.Transient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, NoTransformation>());
@@ -201,6 +202,13 @@ public sealed class CrmHost : IAsyncDisposable
             var id = await crm.LogActivityAsync(new Eolent.Crm.Contracts.CrmRecordRef(body.GetProperty("kind").GetString()!, body.GetProperty("id").GetGuid()), body.GetProperty("activityKind").GetString()!, body.GetProperty("subject").GetString()!, null, context.RequestAborted);
             return Results.Json(new { id });
         }).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped)).RequirePermission("Crm.Activities.Create");
+        _app.MapPost("/test/crm/render", async (HttpContext context, Eolent.Crm.Contracts.ICrm crm) =>
+        {
+            var body = await context.Request.ReadFromJsonAsync<JsonElement>();
+            var fields = body.GetProperty("fields").EnumerateObject().ToDictionary(static p => p.Name, static p => p.Value.GetString()!);
+            var rendered = await crm.ForModule(body.GetProperty("module").GetString()!).RenderTemplateAsync(body.GetProperty("templateId").GetGuid(), new Eolent.Crm.Contracts.CrmRecordRef(body.GetProperty("kind").GetString()!, body.GetProperty("id").GetGuid()), fields, context.RequestAborted);
+            return Results.Json(new { rendered.Subject, rendered.Body, rendered.Language });
+        }).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped));
         _app.MapGet("/test/crm/profile", async (string kind, Guid id, Eolent.Crm.Contracts.ICrm crm, HttpContext context)
             => Results.Json(await crm.GetProfileAsync(kind, id, context.RequestAborted))).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped)).RequirePermission("Crm.Profiles.Read");
         _app.MapGet("/test/crm/timeline", async (string kind, Guid id, int limit, Eolent.Crm.Contracts.ICrm crm, HttpContext context)
@@ -321,6 +329,20 @@ public sealed class CrmHost : IAsyncDisposable
     }
 
     public Task<int> DueTaskCountAsync() => InScopeAsync(async sp => (await sp.GetRequiredService<IActivityStore>().GetDueTasksAsync(DateTimeOffset.UtcNow, 100, CancellationToken.None)).Count);
+
+    /// <summary>The next assignee of a module's pool; <paramref name="commit"/> false rolls the turn back by never saving it.</summary>
+    public Task<Guid?> NextAssigneeAsync(string module, string pool, IReadOnlyCollection<Guid> candidates, bool commit = true) => InScopeAsync(async sp =>
+    {
+        var next = await sp.GetRequiredService<Eolent.Crm.Contracts.ICrm>().ForModule(module).NextAssigneeAsync(pool, candidates, CancellationToken.None);
+        if (commit)
+        {
+            await sp.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        }
+
+        return next;
+    });
+
+    public Eolent.Crm.Contracts.ICrmModuleClient? ClientOf(string module) => _app.Services.CreateScope().ServiceProvider.GetRequiredService<Eolent.Crm.Contracts.ICrm>().ForModule(module);
 
     public Task<int> RunMailboxPollAsync() => InScopeAsync(sp => sp.GetRequiredService<MailboxPollService>().RunAsync(20, CancellationToken.None));
 
