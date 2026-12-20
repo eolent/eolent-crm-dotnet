@@ -10,7 +10,6 @@ using Eolent.Kernel.Http;
 using Eolent.Kernel.Mail;
 using MailKit;
 using MailKit.Net.Imap;
-using MailKit.Search;
 using MailKit.Security;
 using MimeKit;
 
@@ -27,6 +26,7 @@ public sealed class ImapMailboxReader(OutgoingAddressGuard guard, TimeProvider t
     public const string ClientName = "crm-imap";
 
     private const int MaxTextLength = 100_000;
+    private const long MaxMessageBytes = 10L * 1024 * 1024;
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
     /// <inheritdoc />
@@ -78,15 +78,24 @@ public sealed class ImapMailboxReader(OutgoingAddressGuard guard, TimeProvider t
         else
         {
             var range = new UniqueIdRange(new UniqueId((uint)Math.Min(afterUid.Value + 1, uint.MaxValue - 1)), UniqueId.MaxValue);
-            var found = (await mailFolder.SearchAsync(range, SearchQuery.All, timeout.Token).ConfigureAwait(false)).Where(u => u.Id > afterUid.Value).OrderBy(static u => u.Id).ToList();
+
+            // Only the UIDs and sizes are fetched for the range (a few bytes a message); a message is downloaded in full only when it is within the size limit, so one large attachment cannot fill the memory.
+            var summaries = (await mailFolder.FetchAsync(range, MessageSummaryItems.UniqueId | MessageSummaryItems.Size, timeout.Token).ConfigureAwait(false)).Where(u => u.UniqueId.Id > afterUid.Value).OrderBy(static u => u.UniqueId.Id).ToList();
             var items = new List<MailboxItem>();
-            foreach (var uid in found.Take(max))
+            foreach (var summary in summaries.Take(max))
             {
-                var mime = await mailFolder.GetMessageAsync(uid, timeout.Token).ConfigureAwait(false);
-                items.Add(new MailboxItem(uid.Id, Convert(mime, connection, folder, validity, uid.Id, time.GetUtcNow())));
+                if (summary.Size is > MaxMessageBytes)
+                {
+                    // Too large to read: it is not logged, and the position moves past it.
+                    items.Add(new MailboxItem(summary.UniqueId.Id, null));
+                    continue;
+                }
+
+                var mime = await mailFolder.GetMessageAsync(summary.UniqueId, timeout.Token).ConfigureAwait(false);
+                items.Add(new MailboxItem(summary.UniqueId.Id, Convert(mime, connection, folder, validity, summary.UniqueId.Id, time.GetUtcNow())));
             }
 
-            result = new MailboxRead(validity, items.Count > 0 ? items[^1].Uid : afterUid.Value, Reset: false, items, found.Count > max);
+            result = new MailboxRead(validity, items.Count > 0 ? items[^1].Uid : afterUid.Value, Reset: false, items, summaries.Count > max);
         }
 
         try

@@ -982,7 +982,7 @@ public sealed class EfMailboxStore(EolentDbContext context) : IMailboxStore
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<Mailbox>> ListActiveAsync(int max, CancellationToken cancellationToken)
-        => await context.Set<Mailbox>().AsNoTracking().Where(static m => m.Status == MailboxStatuses.Active).OrderBy(static m => m.LastPolledAt).ThenBy(static m => m.Id).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
+        => await context.Set<Mailbox>().AsNoTracking().Where(static m => m.Status == MailboxStatuses.Active).OrderBy(static m => m.LastPolledAt == null ? 0 : 1).ThenBy(static m => m.LastPolledAt).ThenBy(static m => m.Id).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<MailboxFolder>> GetFoldersAsync(Guid mailboxId, CancellationToken cancellationToken)

@@ -210,6 +210,10 @@ public sealed class MailboxTests
         Assert.Equal(2, body.GetProperty("folders").GetArrayLength());
         Assert.Equal(1L, (await host.MailboxStateAsync(id, "INBOX")).Validity);
 
+        // The version moved with the change: the old one is stale.
+        Assert.NotEqual(version, body.GetProperty("version").GetString());
+        Assert.Equal(HttpStatusCode.PreconditionFailed, (await PatchAsync(ann, "/api/v1/crm/mailboxes/" + id, new { name = "Again" }, version)).Response.StatusCode);
+
         (response, body) = await PatchAsync(ann, "/api/v1/crm/mailboxes/" + id, new { password = "another-Pa55-word" }, body.GetProperty("version").GetString());
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.DoesNotContain("another-Pa55-word", body.GetRawText(), StringComparison.Ordinal);

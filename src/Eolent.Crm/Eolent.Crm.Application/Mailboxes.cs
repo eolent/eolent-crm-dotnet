@@ -503,17 +503,20 @@ public sealed partial class MailboxPollService(
     private Task<int> Move(Guid folderId, long uidValidity, long lastUid, InboundMailMessage? message, Guid mailboxId, CancellationToken cancellationToken)
         => CrmTransactions.RunAsync(unit, async token =>
         {
+            // A mailbox that is being removed, or whose folder is gone, gets nothing more: the removal must not leave a message that belongs to a mailbox that no longer exists.
+            var folder = await store.GetFolderAsync(folderId, token).ConfigureAwait(false);
+            if (folder is null || await store.GetAsync(mailboxId, token).ConfigureAwait(false) is not { Status: MailboxStatuses.Active })
+            {
+                return 0;
+            }
+
             if (message is not null)
             {
                 await handler.HandleAsync(message, mailboxId, token).ConfigureAwait(false);
             }
 
-            var folder = await store.GetFolderAsync(folderId, token).ConfigureAwait(false);
-            if (folder is not null)
-            {
-                folder.UidValidity = uidValidity;
-                folder.LastUid = lastUid;
-            }
+            folder.UidValidity = uidValidity;
+            folder.LastUid = lastUid;
 
             await unit.CommitAsync(token).ConfigureAwait(false);
             return 0;
