@@ -76,6 +76,7 @@ public sealed class ImportMergeTests
         // The same file again makes nothing: every row is now a duplicate or invalid.
         var (_, again) = await SendAsync(ann, "/api/v1/crm/leads/actions/import", new { rows, confirm = true });
         Assert.Equal(0, again.GetProperty("create").GetInt32());
+        Assert.Equal(made[0], again.GetProperty("rows")[0].GetProperty("existingId").GetGuid());
         Assert.Equal(3, (await GetAsync(ann, "/api/v1/crm/leads")).GetProperty("items").GetArrayLength());
     }
 
@@ -150,5 +151,44 @@ public sealed class ImportMergeTests
 
         // The address of the merged lead is free again for a new lead.
         Assert.Equal(HttpStatusCode.Created, (await SendAsync(ann, "/api/v1/crm/leads", new { name = "New Eve", email = "eve.adams@example.test" })).Response.StatusCode);
+    }
+
+    [Fact]
+    [Trait("requirement", "I2")]
+    public async Task Score_entries_that_moved_in_a_merge_are_not_awarded_again_by_a_later_rule_run_and_a_merged_lead_can_still_be_erased()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(ann, "/api/v1/crm/rules", new { kind = "score", name = "Deployed", condition = new { trigger = "signal", signalKind = "first-deploy" }, action = new { points = 10 } })).Response.StatusCode);
+        var (survivor, version) = await LeadAsync(ann, "Eve Adams", "eve@example.test");
+        var (other, _) = await LeadAsync(ann, "E. Adams", "eve2@example.test");
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(ann, "/api/v1/crm/signals", new { kind = "first-deploy", externalId = "d1", leadId = other })).Response.StatusCode);
+        Assert.Equal(10, (await GetAsync(ann, "/api/v1/crm/leads/" + other)).GetProperty("score").GetInt32());
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(ann, $"/api/v1/crm/leads/{survivor}/actions/merge", new { otherLeadId = other }, version)).Response.StatusCode);
+        Assert.Equal(10, (await GetAsync(ann, "/api/v1/crm/leads/" + survivor)).GetProperty("score").GetInt32());
+
+        // The same signal again changes nothing; a new one awards once, to the survivor.
+        await SendAsync(ann, "/api/v1/crm/signals", new { kind = "first-deploy", externalId = "d1", leadId = survivor });
+        Assert.Equal(10, (await GetAsync(ann, "/api/v1/crm/leads/" + survivor)).GetProperty("score").GetInt32());
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(ann, "/api/v1/crm/signals", new { kind = "first-deploy", externalId = "d2", leadId = survivor })).Response.StatusCode);
+        var score = await GetAsync(ann, $"/api/v1/crm/leads/{survivor}/score");
+        Assert.Equal(20, score.GetProperty("score").GetInt32());
+        Assert.Equal(2, score.GetProperty("entries").GetArrayLength());
+
+        // A merged lead keeps its facts until it is erased; erasure works on it.
+        Assert.Equal("E. Adams", (await GetAsync(ann, "/api/v1/crm/leads/" + other)).GetProperty("name").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(ann, $"/api/v1/crm/leads/{other}/actions/erase", null)).Response.StatusCode);
+        var erased = await GetAsync(ann, "/api/v1/crm/leads/" + other);
+        Assert.Equal(JsonValueKind.Null, erased.GetProperty("email").ValueKind);
+        Assert.Equal("merged", erased.GetProperty("status").GetString());
+
+        // An erased lead cannot be merged (Crm.Leads.Erased).
+        var (third, thirdVersion) = await LeadAsync(ann, "Third", "third@example.test");
+        var (fourth, _) = await LeadAsync(ann, "Fourth", "fourth@example.test");
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(ann, $"/api/v1/crm/leads/{fourth}/actions/erase", null)).Response.StatusCode);
+        var (refused, problem) = await SendAsync(ann, $"/api/v1/crm/leads/{third}/actions/merge", new { otherLeadId = fourth }, thirdVersion);
+        Assert.Equal((HttpStatusCode)422, refused.StatusCode);
+        Assert.Contains("Crm.Leads.Erased", problem.ToString(), StringComparison.Ordinal);
     }
 }

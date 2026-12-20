@@ -93,6 +93,9 @@ public static class CrmErrors
 
     /// <summary>The party was erased (PRD D2): its profile and tags are not written again.</summary>
     public const string ProfileErased = "Crm.Profiles.Erased";
+
+    /// <summary>A lead was erased on a data-protection request and cannot be merged (422).</summary>
+    public const string LeadErased = "Crm.Leads.Erased";
 }
 
 /// <summary>Small helpers for text that comes from a client.</summary>

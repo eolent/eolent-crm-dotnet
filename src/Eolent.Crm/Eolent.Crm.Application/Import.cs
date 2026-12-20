@@ -46,18 +46,24 @@ public sealed class LeadImportService(LeadService leads)
     /// <summary>Checks the rows and writes nothing.</summary>
     public async Task<IReadOnlyList<ImportRowResult>> CheckAsync(IReadOnlyList<ImportRow>? rows, CancellationToken cancellationToken)
     {
-        CheckSize(rows);
+        rows = CheckSize(rows);
+
+        // One query for every address of the file, not one per row.
+        var open = await leads.FindOpenByEmailKeysAsync([.. rows.Select(static r => CrmText.EmailKey(r.Email)).OfType<string>().Distinct(StringComparer.Ordinal)], cancellationToken).ConfigureAwait(false);
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var results = new List<ImportRowResult>(rows!.Count);
+        var results = new List<ImportRowResult>(rows.Count);
         for (var i = 0; i < rows.Count; i++)
         {
-            results.Add(await CheckRowAsync(i + 1, rows[i], seen, cancellationToken).ConfigureAwait(false));
+            results.Add(await CheckRowAsync(i + 1, rows[i], open, seen, cancellationToken).ConfigureAwait(false));
         }
 
         return results;
     }
 
-    /// <summary>Checks the rows again and creates the ones that are fine; the answer says what each row did.</summary>
+    /// <summary>
+    /// Checks the rows once and creates the ones that are fine, each in its own commit; the answer says what each row did. The import is not atomic: a failure part way leaves the rows before it created, and the same call
+    /// repeated reports those rows as duplicates (with <c>existingId</c>) and creates only the rest, so a retry never makes a lead twice.
+    /// </summary>
     public async Task<IReadOnlyList<ImportRowResult>> ImportAsync(IReadOnlyList<ImportRow>? rows, CancellationToken cancellationToken)
     {
         var checks = await CheckAsync(rows, cancellationToken).ConfigureAwait(false);
@@ -89,15 +95,17 @@ public sealed class LeadImportService(LeadService leads)
         return results;
     }
 
-    private static void CheckSize(IReadOnlyList<ImportRow>? rows)
+    private static IReadOnlyList<ImportRow> CheckSize(IReadOnlyList<ImportRow>? rows)
     {
         if (rows is null || rows.Count == 0 || rows.Count > MaxRows || rows.Any(static r => r is null))
         {
             throw new EolentValidationException([ValidationItem.Invalid("rows")]);
         }
+
+        return rows;
     }
 
-    private async Task<ImportRowResult> CheckRowAsync(int number, ImportRow row, HashSet<string> seen, CancellationToken cancellationToken)
+    private async Task<ImportRowResult> CheckRowAsync(int number, ImportRow row, IReadOnlyDictionary<string, Guid> open, HashSet<string> seen, CancellationToken cancellationToken)
     {
         try
         {
@@ -111,9 +119,9 @@ public sealed class LeadImportService(LeadService leads)
         var key = CrmText.EmailKey(row.Email);
         if (key is not null)
         {
-            if (await leads.FindOpenDuplicateAsync(row.Email, cancellationToken).ConfigureAwait(false) is { } existing)
+            if (open.TryGetValue(key, out var existing))
             {
-                return new ImportRowResult(number, ImportOutcomes.Duplicate, existing.Id, []);
+                return new ImportRowResult(number, ImportOutcomes.Duplicate, existing, []);
             }
 
             if (!seen.Add(key))

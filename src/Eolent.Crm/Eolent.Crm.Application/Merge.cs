@@ -55,7 +55,7 @@ public sealed class LeadMergeService(
 
             if (survivor.ErasedAt is not null || other.ErasedAt is not null)
             {
-                throw EolentException.Of(CrmErrors.ProfileErased, 422);
+                throw EolentException.Of(CrmErrors.LeadErased, 422);
             }
 
             var now = time.GetUtcNow();

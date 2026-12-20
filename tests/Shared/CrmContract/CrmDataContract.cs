@@ -749,6 +749,9 @@ public abstract class CrmDataContract
             var sp = scope.ServiceProvider;
             a = await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("Eve Adams", "eve@example.test"), CancellationToken.None);
             b = await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("E. Adams", "eve2@example.test"), CancellationToken.None);
+            var open = await sp.GetRequiredService<LeadService>().FindOpenByEmailKeysAsync(["eve@example.test", "eve2@example.test", "nobody@example.test"], CancellationToken.None);
+            Assert.Equal(2, open.Count);
+            Assert.Equal(a, open["eve@example.test"]);
             var tags = sp.GetRequiredService<TagService>();
             await tags.AddAsync("lead", a, "vip", CancellationToken.None);
             await tags.AddAsync("lead", b, "VIP", CancellationToken.None);

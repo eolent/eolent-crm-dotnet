@@ -60,5 +60,7 @@
   "Crm.Tags.Limit.Title": "A record has the most tags",
   "Crm.Tags.Limit.Detail": "A record may have at most 50 tags.",
   "Crm.Profiles.Erased.Title": "The party was erased",
-  "Crm.Profiles.Erased.Detail": "The profile and tags of an erased party are not written again."
+  "Crm.Profiles.Erased.Detail": "The profile and tags of an erased party are not written again.",
+  "Crm.Leads.Erased.Title": "The lead was erased",
+  "Crm.Leads.Erased.Detail": "An erased lead cannot be merged."
 }

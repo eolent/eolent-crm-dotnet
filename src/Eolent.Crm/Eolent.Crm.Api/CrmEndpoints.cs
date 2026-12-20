@@ -127,7 +127,7 @@ public static class CrmEndpoints
             .Produces<LeadResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/leads/{leadId}/actions/merge", (Func<string, HttpContext, LeadService, LeadMergeService, Task<IResult>>)MergeAsync)
             .RequirePermission("Crm.Leads.Merge")
-            .EolentOperation(Module, "crmLeadsMerge", Tenancy.TenantScoped, "Lead", "Merge another lead (otherLeadId) into this one, which survives and keeps its own facts. Neither may be converted or merged (409 Crm.Leads.Final). The survivor gains the other's activities, signals, score entries and tags; a score entry for a rule and trigger the survivor already has, and a tag it already has, is dropped. The other lead becomes merged and points at the survivor (mergedIntoId). Audited, publishes crm.lead.merged, and cannot be undone. Needs Crm.Leads.Merge.")
+            .EolentOperation(Module, "crmLeadsMerge", Tenancy.TenantScoped, "Lead", "Merge another lead (otherLeadId) into this one, which survives and keeps its own facts. Neither may be converted or merged (409 Crm.Leads.Final) or erased (422 Crm.Leads.Erased). The survivor gains the other's activities, signals, score entries and tags; a score entry for a rule and trigger the survivor already has, and a tag it already has, is dropped. The other lead becomes merged and points at the survivor (mergedIntoId). Audited, publishes crm.lead.merged, and cannot be undone. The merged lead keeps its own facts until it is erased with the erase operation, which works on a merged lead. Needs Crm.Leads.Merge.")
             .Idempotent()
             .Accepts<MergeLeadBody>("application/json")
             .RequiresIfMatch()
@@ -136,12 +136,12 @@ public static class CrmEndpoints
             .Produces<LeadResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/leads/actions/import-check", (Func<HttpContext, LeadImportService, Task<IResult>>)ImportCheckAsync)
             .RequirePermission("Crm.Leads.Import")
-            .EolentOperation(Module, "crmLeadsImportCheck", Tenancy.TenantScoped, "Lead", "Check up to 1,000 rows for an import and say per row whether it would create a lead, is a duplicate of an open lead or of an earlier row (L4), or is invalid. Nothing is written.")
+            .EolentOperation(Module, "crmLeadsImportCheck", Tenancy.TenantScoped, "Lead", "Check up to 1,000 rows of an import; nothing is written.")
             .Accepts<ImportBody>("application/json")
             .Produces<ImportResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/leads/actions/import", (Func<HttpContext, LeadImportService, Task<IResult>>)ImportAsync)
             .RequirePermission("Crm.Leads.Import")
-            .EolentOperation(Module, "crmLeadsImport", Tenancy.TenantScoped, "Lead", "Import up to 1,000 rows after the check: send the same rows with confirm true. The rows are checked again and each one that is fine becomes a lead with the source import and the caller as owner; duplicates and invalid rows are skipped and reported. An import never changes an existing lead. Without confirm true nothing is written and the answer is 400.")
+            .EolentOperation(Module, "crmLeadsImport", Tenancy.TenantScoped, "Lead", "Import up to 1,000 rows after the check, with confirm true. Each row that is fine becomes a lead with the source import; duplicates and invalid rows are skipped. Without confirm true the answer is 400.")
             .Idempotent()
             .Accepts<ImportBody>("application/json")
             .Produces<ImportResponse>(StatusCodes.Status200OK);

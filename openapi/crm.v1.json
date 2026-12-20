@@ -4261,7 +4261,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Import up to 1,000 rows after the check: send the same rows with confirm true. The rows are checked again and each one that is fine becomes a lead with the source import and the caller as owner; duplicates and invalid rows are skipped and reported. An import never changes an existing lead. Without confirm true nothing is written and the answer is 400.",
+        "summary": "Import up to 1,000 rows after the check, with confirm true. Each row that is fine becomes a lead with the source import; duplicates and invalid rows are skipped. Without confirm true the answer is 400.",
         "x-eolent-permission": "Crm.Leads.Import",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -4365,7 +4365,7 @@
         },
         "responses": {
           "200": {
-            "description": "Import up to 1,000 rows after the check: send the same rows with confirm true. The rows are checked again and each one that is fine becomes a lead with the source import and the caller as owner; duplicates and invalid rows are skipped and reported. An import never changes an existing lead. Without confirm true nothing is written and the answer is 400.",
+            "description": "Import up to 1,000 rows after the check, with confirm true. Each row that is fine becomes a lead with the source import; duplicates and invalid rows are skipped. Without confirm true the answer is 400.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4491,7 +4491,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Check up to 1,000 rows for an import and say per row whether it would create a lead, is a duplicate of an open lead or of an earlier row (L4), or is invalid. Nothing is written.",
+        "summary": "Check up to 1,000 rows of an import; nothing is written.",
         "x-eolent-permission": "Crm.Leads.Import",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -4582,7 +4582,7 @@
         },
         "responses": {
           "200": {
-            "description": "Check up to 1,000 rows for an import and say per row whether it would create a lead, is a duplicate of an open lead or of an earlier row (L4), or is invalid. Nothing is written.",
+            "description": "Check up to 1,000 rows of an import; nothing is written.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5862,7 +5862,7 @@
         "tags": [
           "crm"
         ],
-        "summary": "Merge another lead (otherLeadId) into this one, which survives and keeps its own facts. Neither may be converted or merged (409 Crm.Leads.Final). The survivor gains the other's activities, signals, score entries and tags; a score entry for a rule and trigger the survivor already has, and a tag it already has, is dropped. The other lead becomes merged and points at the survivor (mergedIntoId). Audited, publishes crm.lead.merged, and cannot be undone. Needs Crm.Leads.Merge.",
+        "summary": "Merge another lead (otherLeadId) into this one, which survives and keeps its own facts. Neither may be converted or merged (409 Crm.Leads.Final) or erased (422 Crm.Leads.Erased). The survivor gains the other's activities, signals, score entries and tags; a score entry for a rule and trigger the survivor already has, and a tag it already has, is dropped. The other lead becomes merged and points at the survivor (mergedIntoId). Audited, publishes crm.lead.merged, and cannot be undone. The merged lead keeps its own facts until it is erased with the erase operation, which works on a merged lead. Needs Crm.Leads.Merge.",
         "x-eolent-permission": "Crm.Leads.Merge",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -5924,7 +5924,7 @@
         },
         "responses": {
           "200": {
-            "description": "Merge another lead (otherLeadId) into this one, which survives and keeps its own facts. Neither may be converted or merged (409 Crm.Leads.Final). The survivor gains the other's activities, signals, score entries and tags; a score entry for a rule and trigger the survivor already has, and a tag it already has, is dropped. The other lead becomes merged and points at the survivor (mergedIntoId). Audited, publishes crm.lead.merged, and cannot be undone. Needs Crm.Leads.Merge.",
+            "description": "Merge another lead (otherLeadId) into this one, which survives and keeps its own facts. Neither may be converted or merged (409 Crm.Leads.Final) or erased (422 Crm.Leads.Erased). The survivor gains the other's activities, signals, score entries and tags; a score entry for a rule and trigger the survivor already has, and a tag it already has, is dropped. The other lead becomes merged and points at the survivor (mergedIntoId). Audited, publishes crm.lead.merged, and cannot be undone. The merged lead keeps its own facts until it is erased with the erase operation, which works on a merged lead. Needs Crm.Leads.Merge.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6161,7 +6161,7 @@
             }
           },
           "409": {
-            "description": "Merge another lead (otherLeadId) into this one, which survives and keeps its own facts. Neither may be converted or merged (409 Crm.Leads.Final). The survivor gains the other's activities, signals, score entries and tags; a score entry for a rule and trigger the survivor already has, and a tag it already has, is dropped. The other lead becomes merged and points at the survivor (mergedIntoId). Audited, publishes crm.lead.merged, and cannot be undone. Needs Crm.Leads.Merge.",
+            "description": "Merge another lead (otherLeadId) into this one, which survives and keeps its own facts. Neither may be converted or merged (409 Crm.Leads.Final) or erased (422 Crm.Leads.Erased). The survivor gains the other's activities, signals, score entries and tags; a score entry for a rule and trigger the survivor already has, and a tag it already has, is dropped. The other lead becomes merged and points at the survivor (mergedIntoId). Audited, publishes crm.lead.merged, and cannot be undone. The merged lead keeps its own facts until it is erased with the erase operation, which works on a merged lead. Needs Crm.Leads.Merge.",
             "content": {
               "application/problem+json": {
                 "schema": {

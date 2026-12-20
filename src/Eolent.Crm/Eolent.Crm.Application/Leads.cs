@@ -39,6 +39,9 @@ public interface ILeadStore
     /// <summary>The open lead with this normalised address, or null (PRD L4).</summary>
     Task<Lead?> FindOpenByEmailAsync(string emailKey, Guid? except, CancellationToken cancellationToken);
 
+    /// <summary>The open leads with these normalised addresses, by address, in one query (PRD L4).</summary>
+    Task<IReadOnlyDictionary<string, Guid>> FindOpenByEmailKeysAsync(IReadOnlyCollection<string> emailKeys, CancellationToken cancellationToken);
+
     /// <summary>A page of leads.</summary>
     Task<LeadPage> ListAsync(LeadFilter filter, int limit, LeadPosition? after, CancellationToken cancellationToken);
 
@@ -283,9 +286,9 @@ public sealed class LeadService(
         await options.ResolveSourceAsync(CrmText.Clean(request.Source), cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The open lead that has this address, or null (PRD L4), for a caller that checks before it writes.</summary>
-    public async Task<Lead?> FindOpenDuplicateAsync(string? email, CancellationToken cancellationToken)
-        => CrmText.EmailKey(email) is { } key ? await store.FindOpenByEmailAsync(key, null, cancellationToken).ConfigureAwait(false) : null;
+    /// <summary>The open leads of these addresses, by normalised address, in one query (PRD L4), for a caller that checks many before it writes.</summary>
+    public Task<IReadOnlyDictionary<string, Guid>> FindOpenByEmailKeysAsync(IReadOnlyCollection<string> emailKeys, CancellationToken cancellationToken)
+        => emailKeys.Count == 0 ? Task.FromResult<IReadOnlyDictionary<string, Guid>>(new Dictionary<string, Guid>()) : store.FindOpenByEmailKeysAsync(emailKeys, cancellationToken);
 
     private async Task<Lead> BuildAsync(NewLead request, CancellationToken cancellationToken)
     {
