@@ -734,4 +734,63 @@ public abstract class CrmDataContract
         Assert.Equal(1, results.Count(static r => r == 200));
         Assert.Equal(1, results.Count(static r => r == 412));
     }
+
+    [Fact]
+    [Trait("requirement", "I2")]
+    public async Task A_merge_keeps_one_of_each_colliding_tag_and_score_entry_and_two_crossing_merges_let_one_win_on_the_database()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        Guid a;
+        Guid b;
+        var rule = Guid.NewGuid();
+        await using (var scope = host.CreateAsyncScope())
+        {
+            var sp = scope.ServiceProvider;
+            a = await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("Eve Adams", "eve@example.test"), CancellationToken.None);
+            b = await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("E. Adams", "eve2@example.test"), CancellationToken.None);
+            var open = await sp.GetRequiredService<LeadService>().FindOpenByEmailKeysAsync(["eve@example.test", "eve2@example.test", "nobody@example.test"], CancellationToken.None);
+            Assert.Equal(2, open.Count);
+            Assert.Equal(a, open["eve@example.test"]);
+            var tags = sp.GetRequiredService<TagService>();
+            await tags.AddAsync("lead", a, "vip", CancellationToken.None);
+            await tags.AddAsync("lead", b, "VIP", CancellationToken.None);
+            await tags.AddAsync("lead", b, "partner", CancellationToken.None);
+            var rules = sp.GetRequiredService<IRuleStore>();
+            rules.Add(new Eolent.Crm.Domain.ScoreEntry { Id = Guid.NewGuid(), TargetKey = "lead:" + a, LeadId = a, RuleId = rule, TriggerKey = "t1", Points = 5, CreatedAt = DateTimeOffset.UtcNow });
+            rules.Add(new Eolent.Crm.Domain.ScoreEntry { Id = Guid.NewGuid(), TargetKey = "lead:" + b, LeadId = b, RuleId = rule, TriggerKey = "t1", Points = 7, CreatedAt = DateTimeOffset.UtcNow });
+            rules.Add(new Eolent.Crm.Domain.ScoreEntry { Id = Guid.NewGuid(), TargetKey = "lead:" + b, LeadId = b, RuleId = rule, TriggerKey = "t2", Points = 3, CreatedAt = DateTimeOffset.UtcNow });
+            await sp.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        }
+
+        async Task<int> MergeAsync(Guid into, Guid from)
+        {
+            using var inner = AmbientTenantContext.Use(TenantA);
+            await using var scope = host.CreateAsyncScope();
+            try
+            {
+                await scope.ServiceProvider.GetRequiredService<LeadMergeService>().MergeAsync(into, from, CancellationToken.None);
+                return 200;
+            }
+            catch (Eolent.Kernel.Errors.EolentException ex)
+            {
+                return ex.Status;
+            }
+        }
+
+        var crossing = await Task.WhenAll(MergeAsync(a, b), MergeAsync(b, a));
+        Assert.Equal(1, crossing.Count(static r => r == 200));
+        Assert.Equal(1, crossing.Count(static r => r is 409 or 412));
+
+        await using var check = host.CreateAsyncScope();
+        var leads = check.ServiceProvider.GetRequiredService<LeadService>();
+        var (first, second) = (await leads.GetRequiredAsync(a, CancellationToken.None), await leads.GetRequiredAsync(b, CancellationToken.None));
+        var (survivor, merged) = first.Status == "merged" ? (second, first) : (first, second);
+        Assert.Equal("merged", merged.Status);
+        Assert.Equal(survivor.Id, merged.MergedIntoId);
+        Assert.Equal(["partner", "vip"], (await check.ServiceProvider.GetRequiredService<TagService>().GetAsync("lead", survivor.Id, CancellationToken.None)).Select(static t => t.ToLowerInvariant()).Order(StringComparer.Ordinal));
+        var entries = await check.ServiceProvider.GetRequiredService<IRuleStore>().GetEntriesAsync("lead:" + survivor.Id, CancellationToken.None);
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(survivor.Id == a ? 8 : 10, survivor.Score);
+    }
 }

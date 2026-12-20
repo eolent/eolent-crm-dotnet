@@ -133,6 +133,12 @@ public sealed class Lead : ITenantScoped, IVersioned
     /// <summary>When the conversion finished; set with the status <c>converted</c>.</summary>
     public DateTimeOffset? ConvertedAt { get; set; }
 
+    /// <summary>The lead this one was merged into (PRD I2); set with the status <c>merged</c>.</summary>
+    public Guid? MergedIntoId { get; set; }
+
+    /// <summary>When the merge happened; set with the status <c>merged</c>.</summary>
+    public DateTimeOffset? MergedAt { get; set; }
+
     /// <summary>When the lead was erased on a data-protection request (PRD D1), or null.</summary>
     public DateTimeOffset? ErasedAt { get; set; }
 

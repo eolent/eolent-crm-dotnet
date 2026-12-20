@@ -462,6 +462,12 @@
       "description": "A lead moved to another status."
     },
     {
+      "name": "crm.lead.merged",
+      "direction": "publishes",
+      "entity": "Lead",
+      "description": "A lead was merged into another; the data carries the ids of the surviving and the merged lead."
+    },
+    {
       "name": "crm.lead.converted",
       "direction": "publishes",
       "entity": "Lead",
@@ -808,6 +814,12 @@
       "status": 422,
       "description": "The party was erased; its profile and tags are not written again.",
       "arguments": []
+    },
+    {
+      "code": "Crm.Leads.Erased",
+      "status": 422,
+      "description": "The lead was erased on a data-protection request and cannot be merged.",
+      "arguments": []
     }
   ],
   "operations": [
@@ -974,6 +986,24 @@
       "entity": "Lead"
     },
     {
+      "operationId": "crmLeadsImport",
+      "method": "POST",
+      "path": "/api/v1/crm/leads/actions/import",
+      "description": "Import up to 1,000 rows after the check, with confirm true. Each row that is fine becomes a lead with the source import; duplicates and invalid rows are skipped. Without confirm true the answer is 400.",
+      "permission": "Crm.Leads.Import",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
+      "operationId": "crmLeadsImportCheck",
+      "method": "POST",
+      "path": "/api/v1/crm/leads/actions/import-check",
+      "description": "Check up to 1,000 rows of an import; nothing is written.",
+      "permission": "Crm.Leads.Import",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
       "operationId": "crmLeadsGet",
       "method": "GET",
       "path": "/api/v1/crm/leads/{leadId}",
@@ -1006,6 +1036,15 @@
       "path": "/api/v1/crm/leads/{leadId}/actions/erase",
       "description": "Erase the personal data of a lead on a data-protection request, in place and for good: name, e-mail, phone, company name and note are replaced or cleared, the address is free for a new lead, the lead's address is removed from every logged message (a message nobody else is on loses subject, stored body and attachment names), the data of its signals and its consent and suppression rows are removed, and crm.lead.erased is published. Ids stay. A repeat answers 204 and changes nothing. Needs Crm.Erase.",
       "permission": "Crm.Erase",
+      "tenancy": "tenantScoped",
+      "entity": "Lead"
+    },
+    {
+      "operationId": "crmLeadsMerge",
+      "method": "POST",
+      "path": "/api/v1/crm/leads/{leadId}/actions/merge",
+      "description": "Merge another lead (otherLeadId) into this one, which survives and keeps its own facts. Neither may be converted or merged (409 Crm.Leads.Final) or erased (422 Crm.Leads.Erased). The survivor gains the other's activities, signals, score entries and tags; a score entry for a rule and trigger the survivor already has, and a tag it already has, is dropped. The other lead becomes merged and points at the survivor (mergedIntoId). Audited, publishes crm.lead.merged, and cannot be undone. The merged lead keeps its own facts until it is erased with the erase operation, which works on a merged lead. Needs Crm.Leads.Merge.",
+      "permission": "Crm.Leads.Merge",
       "tenancy": "tenantScoped",
       "entity": "Lead"
     },

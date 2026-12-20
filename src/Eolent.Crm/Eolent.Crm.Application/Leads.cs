@@ -39,6 +39,9 @@ public interface ILeadStore
     /// <summary>The open lead with this normalised address, or null (PRD L4).</summary>
     Task<Lead?> FindOpenByEmailAsync(string emailKey, Guid? except, CancellationToken cancellationToken);
 
+    /// <summary>The open leads with these normalised addresses, by address, in one query (PRD L4).</summary>
+    Task<IReadOnlyDictionary<string, Guid>> FindOpenByEmailKeysAsync(IReadOnlyCollection<string> emailKeys, CancellationToken cancellationToken);
+
     /// <summary>A page of leads.</summary>
     Task<LeadPage> ListAsync(LeadFilter filter, int limit, LeadPosition? after, CancellationToken cancellationToken);
 
@@ -82,6 +85,9 @@ public static class CrmEvents
 
     /// <summary>A lead was converted to a person, and maybe a company and an opportunity (ids only).</summary>
     public const string LeadConverted = "crm.lead.converted";
+
+    /// <summary>A lead was merged into another (ids only, PRD I2).</summary>
+    public const string LeadMerged = "crm.lead.merged";
 
     /// <summary>A lead was erased on a data-protection request (PRD D1).</summary>
     public const string LeadErased = "crm.lead.erased";
@@ -279,6 +285,10 @@ public sealed class LeadService(
         CheckFacts(name, email, CrmText.Clean(request.Phone), CrmText.Clean(request.CompanyName), CrmText.Clean(request.Note), CrmText.Clean(request.Country), CrmText.Clean(request.Language));
         await options.ResolveSourceAsync(CrmText.Clean(request.Source), cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>The open leads of these addresses, by normalised address, in one query (PRD L4), for a caller that checks many before it writes.</summary>
+    public Task<IReadOnlyDictionary<string, Guid>> FindOpenByEmailKeysAsync(IReadOnlyCollection<string> emailKeys, CancellationToken cancellationToken)
+        => emailKeys.Count == 0 ? Task.FromResult<IReadOnlyDictionary<string, Guid>>(new Dictionary<string, Guid>()) : store.FindOpenByEmailKeysAsync(emailKeys, cancellationToken);
 
     private async Task<Lead> BuildAsync(NewLead request, CancellationToken cancellationToken)
     {

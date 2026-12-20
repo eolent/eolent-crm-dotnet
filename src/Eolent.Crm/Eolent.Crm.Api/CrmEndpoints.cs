@@ -38,7 +38,17 @@ public sealed record LeadResponse(
     Guid? ConvertedCompanyId = null,
     Guid? ConvertedOpportunityId = null,
     DateTimeOffset? ConvertedAt = null,
-    int Score = 0);
+    int Score = 0,
+    Guid? MergedIntoId = null);
+
+/// <summary>Body of <c>crmLeadsMerge</c>: the lead that is merged into the one in the path.</summary>
+public sealed record MergeLeadBody(Guid? OtherLeadId);
+
+/// <summary>Body of <c>crmLeadsImportCheck</c> and <c>crmLeadsImport</c>.</summary>
+public sealed record ImportBody(IReadOnlyList<ImportRow>? Rows, bool Confirm = false);
+
+/// <summary>What each row of an import does.</summary>
+public sealed record ImportResponse(IReadOnlyList<ImportRowResult> Rows, int Create, int Duplicate, int Invalid);
 
 /// <summary>The envelope of a list of leads (spec/api-conventions.md section 5).</summary>
 public sealed record LeadListResponse(IReadOnlyList<LeadResponse> Items, string? NextCursor, int? TotalCount = null);
@@ -115,6 +125,26 @@ public static class CrmEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .EmitsETag()
             .Produces<LeadResponse>(StatusCodes.Status200OK);
+        endpoints.MapPost("/api/v1/crm/leads/{leadId}/actions/merge", (Func<string, HttpContext, LeadService, LeadMergeService, Task<IResult>>)MergeAsync)
+            .RequirePermission("Crm.Leads.Merge")
+            .EolentOperation(Module, "crmLeadsMerge", Tenancy.TenantScoped, "Lead", "Merge another lead (otherLeadId) into this one, which survives and keeps its own facts. Neither may be converted or merged (409 Crm.Leads.Final) or erased (422 Crm.Leads.Erased). The survivor gains the other's activities, signals, score entries and tags; a score entry for a rule and trigger the survivor already has, and a tag it already has, is dropped. The other lead becomes merged and points at the survivor (mergedIntoId). Audited, publishes crm.lead.merged, and cannot be undone. The merged lead keeps its own facts until it is erased with the erase operation, which works on a merged lead. Needs Crm.Leads.Merge.")
+            .Idempotent()
+            .Accepts<MergeLeadBody>("application/json")
+            .RequiresIfMatch()
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .EmitsETag()
+            .Produces<LeadResponse>(StatusCodes.Status200OK);
+        endpoints.MapPost("/api/v1/crm/leads/actions/import-check", (Func<HttpContext, LeadImportService, Task<IResult>>)ImportCheckAsync)
+            .RequirePermission("Crm.Leads.Import")
+            .EolentOperation(Module, "crmLeadsImportCheck", Tenancy.TenantScoped, "Lead", "Check up to 1,000 rows of an import; nothing is written.")
+            .Accepts<ImportBody>("application/json")
+            .Produces<ImportResponse>(StatusCodes.Status200OK);
+        endpoints.MapPost("/api/v1/crm/leads/actions/import", (Func<HttpContext, LeadImportService, Task<IResult>>)ImportAsync)
+            .RequirePermission("Crm.Leads.Import")
+            .EolentOperation(Module, "crmLeadsImport", Tenancy.TenantScoped, "Lead", "Import up to 1,000 rows after the check, with confirm true. Each row that is fine becomes a lead with the source import; duplicates and invalid rows are skipped. Without confirm true the answer is 400.")
+            .Idempotent()
+            .Accepts<ImportBody>("application/json")
+            .Produces<ImportResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/leads/{leadId}/actions/convert", (Func<string, HttpContext, LeadService, LeadConversionService, Task<IResult>>)ConvertAsync)
             .RequirePermission("Crm.Leads.Convert")
             .EolentOperation(Module, "crmLeadsConvert", Tenancy.TenantScoped, "Lead", "Convert a lead: the person (an existing one by id or a new one made from the lead), optionally a company (existing or new; none for a private individual) with the membership of the person in it, and optionally an opportunity. The lead's activities move to the person and the lead becomes converted. Parties' own rules apply; a refusal names the existing record and the steps that finished before it stay, so repeating the call finishes the rest without creating anything twice. A converted or merged lead answers 409 Crm.Leads.Final. Needs Crm.Leads.Convert.")
@@ -158,7 +188,7 @@ public static class CrmEndpoints
         return endpoints;
     }
 
-    private static LeadResponse Show(Lead l) => new(l.Id, l.Name, l.Email, l.Phone, l.Company, l.Country, l.Language, l.Source, l.Note, l.OwnerId, l.Status, l.DisqualifyReason, l.Version, l.CreatedAt, l.UpdatedAt, l.ConvertedPersonId, l.ConvertedCompanyId, l.ConvertedOpportunityId, l.ConvertedAt, l.Score);
+    private static LeadResponse Show(Lead l) => new(l.Id, l.Name, l.Email, l.Phone, l.Company, l.Country, l.Language, l.Source, l.Note, l.OwnerId, l.Status, l.DisqualifyReason, l.Version, l.CreatedAt, l.UpdatedAt, l.ConvertedPersonId, l.ConvertedCompanyId, l.ConvertedOpportunityId, l.ConvertedAt, l.Score, l.MergedIntoId);
 
     private static OptionResponse Show(OptionValue o) => new(o.Id, o.Kind, o.Code, OptionService.NamesOf(o), o.Position, o.Active, o.Version);
 
@@ -221,6 +251,39 @@ public static class CrmEndpoints
         await service.SetStatusAsync(lead, body.Status, body.Reason, context.RequestAborted).ConfigureAwait(false);
         context.Response.SetETag(lead);
         return Results.Ok(Show(lead));
+    }
+
+    private static async Task<IResult> MergeAsync(string leadId, HttpContext context, LeadService service, LeadMergeService merge)
+    {
+        var survivor = await service.GetRequiredAsync(ParseId(leadId), context.RequestAborted).ConfigureAwait(false);
+        context.Request.CheckIfMatch(survivor);
+        var body = await context.Request.ReadFromJsonAsync<MergeLeadBody>(context.RequestAborted).ConfigureAwait(false)
+            ?? throw new EolentValidationException([new ValidationItem("Eolent.Validation.Malformed")]);
+        var other = body.OtherLeadId ?? throw new EolentValidationException([ValidationItem.Required("otherLeadId")]);
+        var merged = await merge.MergeAsync(survivor.Id, other, context.RequestAborted).ConfigureAwait(false);
+        context.Response.SetETag(merged);
+        return Results.Ok(Show(merged));
+    }
+
+    private static async Task<ImportBody> ReadImportAsync(HttpContext context)
+        => await context.Request.ReadFromJsonAsync<ImportBody>(context.RequestAborted).ConfigureAwait(false)
+            ?? throw new EolentValidationException([new ValidationItem("Eolent.Validation.Malformed")]);
+
+    private static IResult Show(IReadOnlyList<ImportRowResult> rows)
+        => Results.Ok(new ImportResponse(rows, rows.Count(static r => r.Outcome == ImportOutcomes.Create), rows.Count(static r => r.Outcome == ImportOutcomes.Duplicate), rows.Count(static r => r.Outcome == ImportOutcomes.Invalid)));
+
+    private static async Task<IResult> ImportCheckAsync(HttpContext context, LeadImportService import)
+        => Show(await import.CheckAsync((await ReadImportAsync(context).ConfigureAwait(false)).Rows, context.RequestAborted).ConfigureAwait(false));
+
+    private static async Task<IResult> ImportAsync(HttpContext context, LeadImportService import)
+    {
+        var body = await ReadImportAsync(context).ConfigureAwait(false);
+        if (!body.Confirm)
+        {
+            throw new EolentValidationException([ValidationItem.Required("confirm")]);
+        }
+
+        return Show(await import.ImportAsync(body.Rows, context.RequestAborted).ConfigureAwait(false));
     }
 
     private static async Task<IResult> ConvertAsync(string leadId, HttpContext context, LeadService service, LeadConversionService conversion)

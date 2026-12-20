@@ -60,5 +60,7 @@
   "Crm.Tags.Limit.Title": "Záznam má nejvíce štítků",
   "Crm.Tags.Limit.Detail": "Záznam může mít nejvýše 50 štítků.",
   "Crm.Profiles.Erased.Title": "Strana byla vymazána",
-  "Crm.Profiles.Erased.Detail": "Profil a štítky vymazané strany se znovu nezapisují."
+  "Crm.Profiles.Erased.Detail": "Profil a štítky vymazané strany se znovu nezapisují.",
+  "Crm.Leads.Erased.Title": "Lead byl vymazán",
+  "Crm.Leads.Erased.Detail": "Vymazaný lead nelze sloučit."
 }
