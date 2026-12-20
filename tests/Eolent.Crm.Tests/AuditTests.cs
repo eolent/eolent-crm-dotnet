@@ -51,7 +51,7 @@ public sealed class AuditTests
                     resource.TryGetProperty("id", out var id) ? id.GetString() : null,
                     data.GetProperty("kind").GetString()!,
                     data.TryGetProperty("action", out var action) ? action.GetString() : null,
-                    data.GetProperty("actor").TryGetProperty("id", out var actor) ? actor.GetString() : null,
+                    data.TryGetProperty("actor", out var actorObject) && actorObject.ValueKind == JsonValueKind.Object && actorObject.TryGetProperty("id", out var actor) ? actor.GetString() : null,
                     raw);
             }).ToList();
             if (entries.Count >= atLeast || DateTimeOffset.UtcNow > deadline)
@@ -96,13 +96,16 @@ public sealed class AuditTests
         }
 
         Assert.Contains(entries, e => e.Module == "Crm" && e.ResourceType == "Lead" && e.Action == "erase" && string.Equals(e.ResourceId, lead.ToString(), StringComparison.OrdinalIgnoreCase) && string.Equals(e.ActorId, CrmHost.Ann.ToString(), StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(entries, e => e.ResourceType == "CrmProfile" && e.Action == "set-owner");
+        Assert.Contains(entries, e => e.Module == "Crm" && e.ResourceType == "CrmProfile" && e.Action == "set-owner" && string.Equals(e.ActorId, CrmHost.Ann.ToString(), StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.Module == "Crm" && e.ResourceType == "Tag" && e.Action == "add" && string.Equals(e.ResourceId, lead.ToString(), StringComparison.OrdinalIgnoreCase) && string.Equals(e.ActorId, CrmHost.Ann.ToString(), StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.Module == "Crm" && e.ResourceType == "ConsentRecord" && string.Equals(e.ActorId, CrmHost.Ann.ToString(), StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entries, e => e.Module == "Crm" && e.ResourceType == "Suppression" && string.Equals(e.ActorId, CrmHost.Ann.ToString(), StringComparison.OrdinalIgnoreCase));
         Assert.All(entries.Where(static e => e.Module == "Crm"), e => Assert.True(e.ActorId is not null, e.Raw));
     }
 
     [Fact]
     [Trait("requirement", "I3")]
-    public async Task The_lists_an_export_runs_answer_with_their_own_permission_and_tenant()
+    public async Task The_list_endpoints_answer_with_the_callers_own_permission_and_tenant()
     {
         await using var host = new CrmHost();
         var ann = host.Client(CrmHost.Ann);

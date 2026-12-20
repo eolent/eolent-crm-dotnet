@@ -28,6 +28,8 @@ public sealed class CrmModule : EolentModule
         services.TryAddScoped<ILeadStore, EfLeadStore>();
         services.TryAddScoped<LeadService>();
         services.TryAddScoped<LeadConversionService>();
+        services.TryAddScoped<LeadMergeService>();
+        services.TryAddScoped<LeadImportService>();
         services.TryAddScoped<IErasureStore, EfErasureStore>();
         services.TryAddScoped<IProfileStore, EfProfileStore>();
         services.TryAddScoped<ProfileService>();

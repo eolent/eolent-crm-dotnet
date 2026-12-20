@@ -83,6 +83,9 @@ public static class CrmEvents
     /// <summary>A lead was converted to a person, and maybe a company and an opportunity (ids only).</summary>
     public const string LeadConverted = "crm.lead.converted";
 
+    /// <summary>A lead was merged into another (ids only, PRD I2).</summary>
+    public const string LeadMerged = "crm.lead.merged";
+
     /// <summary>A lead was erased on a data-protection request (PRD D1).</summary>
     public const string LeadErased = "crm.lead.erased";
 
@@ -279,6 +282,10 @@ public sealed class LeadService(
         CheckFacts(name, email, CrmText.Clean(request.Phone), CrmText.Clean(request.CompanyName), CrmText.Clean(request.Note), CrmText.Clean(request.Country), CrmText.Clean(request.Language));
         await options.ResolveSourceAsync(CrmText.Clean(request.Source), cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>The open lead that has this address, or null (PRD L4), for a caller that checks before it writes.</summary>
+    public async Task<Lead?> FindOpenDuplicateAsync(string? email, CancellationToken cancellationToken)
+        => CrmText.EmailKey(email) is { } key ? await store.FindOpenByEmailAsync(key, null, cancellationToken).ConfigureAwait(false) : null;
 
     private async Task<Lead> BuildAsync(NewLead request, CancellationToken cancellationToken)
     {

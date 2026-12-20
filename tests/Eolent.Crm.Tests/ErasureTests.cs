@@ -103,4 +103,32 @@ public sealed class ErasureTests
         var cs = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/signals?filter[record]=company:" + company))).GetProperty("items")[0];
         Assert.Equal(JsonValueKind.Null, cs.GetProperty("data").ValueKind);
     }
+
+    [Fact]
+    [Trait("requirement", "D1")]
+    [Trait("requirement", "D4")]
+    public async Task A_suppression_is_found_by_the_plain_address_and_by_the_hashed_one_and_only_for_that_address()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+
+        // A plain row (not erased) and a hashed row (its lead was erased) side by side.
+        Assert.Equal(HttpStatusCode.Created, (await PostAsync(ann, "/api/v1/crm/suppressions", new { address = "plain@example.test", reason = "manual" })).Response.StatusCode);
+        var eve = (await PostAsync(ann, "/api/v1/crm/leads", new { name = "Eve Adams", email = "eve@example.test" })).Body.GetProperty("id").GetGuid();
+        await PostAsync(ann, "/api/v1/crm/suppressions", new { address = "eve@example.test", reason = "manual" });
+        Assert.Equal(HttpStatusCode.NoContent, (await PostAsync(ann, $"/api/v1/crm/leads/{eve}/actions/erase", null)).Response.StatusCode);
+
+        var items = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/suppressions"))).GetProperty("items").EnumerateArray().Select(static i => i.GetProperty("address").GetString()).ToList();
+        Assert.Contains("plain@example.test", items);
+        Assert.Contains("[erased]", items);
+
+        Assert.Equal((false, "suppressed"), await host.CanSendBulkAsync("Plain@Example.test", "newsletter"));
+        Assert.Equal((false, "suppressed"), await host.CanSendBulkAsync("Eve@Example.test", "newsletter"));
+        Assert.NotEqual("suppressed", (await host.CanSendBulkAsync("other@example.test", "newsletter")).Reason);
+
+        // Neither form is written a second time.
+        Assert.False(await host.SuppressAgainAsync("plain@example.test"));
+        Assert.False(await host.SuppressAgainAsync("eve@example.test"));
+        Assert.Equal(2, (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/suppressions"))).GetProperty("items").GetArrayLength());
+    }
 }
