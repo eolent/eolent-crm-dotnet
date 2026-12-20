@@ -32,7 +32,7 @@ internal static class MailboxEndpoints
             .Produces<MailboxListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/mailboxes", (Func<HttpContext, MailboxService, Task<IResult>>)CreateAsync)
             .RequirePermission("Crm.Mailboxes.Manage")
-            .EolentOperation(Module, "crmMailboxesCreate", Tenancy.TenantScoped, "Mailbox", "Register a mailbox to read over IMAP with TLS: name, host, port (993 is TLS from the start, another port needs STARTTLS), user name, password (a secret of the record, never returned) and the folders to read (INBOX when none). The job Crm.Mailboxes.Poll then logs the matching messages as inbound mail; it takes the end of each folder as its starting point, so mail that is already there is not read, and it changes nothing on the server.")
+            .EolentOperation(Module, "crmMailboxesCreate", Tenancy.TenantScoped, "Mailbox", "Register a mailbox; the password is stored as a secret and never returned.")
             .Idempotent()
             .Accepts<NewMailbox>("application/json")
             .EmitsETag()

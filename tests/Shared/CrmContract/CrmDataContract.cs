@@ -884,4 +884,61 @@ public abstract class CrmDataContract
             Assert.False(await sp.GetRequiredService<IEmailStore>().MessageExistsAsync("<m0@x>", CancellationToken.None));
         }
     }
+
+    [Fact]
+    [Trait("requirement", "D3")]
+    public async Task A_removal_and_a_poll_at_the_same_time_leave_no_message_that_carries_the_removed_mailboxs_id()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        Imap.AddFolder("INBOX");
+        for (var round = 0; round < 6; round++)
+        {
+            Guid mailboxId;
+            await using (var scope = host.CreateAsyncScope())
+            {
+                mailboxId = (await scope.ServiceProvider.GetRequiredService<MailboxService>().CreateAsync(new NewMailbox("Box" + round, "imap" + round + ".example.test", 993, "u@example.test", "Pa55-word", null), CancellationToken.None)).Id;
+            }
+
+            async Task PollAsync()
+            {
+                await using var scope = host.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<MailboxPollService>().RunAsync(20, CancellationToken.None);
+            }
+
+            async Task RemoveAsync()
+            {
+                // A removal that lost against the job answers 503 and is repeated, as a client does.
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    await using var scope = host.CreateAsyncScope();
+                    try
+                    {
+                        await scope.ServiceProvider.GetRequiredService<MailboxService>().RemoveAsync(mailboxId, CancellationToken.None);
+                        return;
+                    }
+                    catch (EolentUnavailableException)
+                    {
+                    }
+                    catch (EolentException)
+                    {
+                        // Not found: the mailbox is already gone.
+                        return;
+                    }
+                }
+            }
+
+            await PollAsync();
+            for (var i = 0; i < 30; i++)
+            {
+                Imap.Add("INBOX", new Eolent.Kernel.Mail.InboundMailMessage($"<r{round}-{i}@x>", new Eolent.Kernel.Mail.InboundMailAddress("someone@example.test"), [new Eolent.Kernel.Mail.InboundMailAddress("u@example.test")], "Hi", DateTimeOffset.UtcNow, [], Text: "Body"));
+            }
+
+            await Task.WhenAll(PollAsync(), RemoveAsync());
+            await RemoveAsync();
+            await using var check = host.CreateAsyncScope();
+            Assert.Empty(await check.ServiceProvider.GetRequiredService<IEmailStore>().GetTrackedMessagesOfMailboxAsync(mailboxId, 1000, CancellationToken.None));
+            Assert.Null(await check.ServiceProvider.GetRequiredService<IMailboxStore>().GetAsync(mailboxId, CancellationToken.None));
+        }
+    }
 }

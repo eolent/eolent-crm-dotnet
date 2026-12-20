@@ -267,7 +267,15 @@ public sealed class MailboxService(
         {
             mailbox.Status = MailboxStatuses.Removing;
             mailbox.UpdatedAt = time.GetUtcNow();
-            await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (ConcurrencyConflictException exception)
+            {
+                // The job logged a message at the same moment: nothing was changed, and the repeated request finds the new state.
+                throw new EolentUnavailableException("The mailbox was changed at the same time; repeat the request.", exception);
+            }
         }
 
         while (true)
@@ -454,6 +462,11 @@ public sealed partial class MailboxPollService(
                 count += await PollFolderAsync(connection!, id, folderId, cancellationToken).ConfigureAwait(false);
             }
         }
+        catch (ConcurrencyConflictException)
+        {
+            // The mailbox was changed or removed while it was read: this is no failure of the mailbox, and the next run starts from the saved position.
+            return count;
+        }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             ok = false;
@@ -505,10 +518,14 @@ public sealed partial class MailboxPollService(
         {
             // A mailbox that is being removed, or whose folder is gone, gets nothing more: the removal must not leave a message that belongs to a mailbox that no longer exists.
             var folder = await store.GetFolderAsync(folderId, token).ConfigureAwait(false);
-            if (folder is null || await store.GetAsync(mailboxId, token).ConfigureAwait(false) is not { Status: MailboxStatuses.Active })
+            var mailbox = await store.GetAsync(mailboxId, token).ConfigureAwait(false);
+            if (folder is null || mailbox is not { Status: MailboxStatuses.Active })
             {
                 return 0;
             }
+
+            // The mailbox row is written too: its version is a concurrency token, so a removal that marks the mailbox at the same moment makes one of the two saves fail instead of both succeeding.
+            mailbox.UpdatedAt = time.GetUtcNow();
 
             if (message is not null)
             {
