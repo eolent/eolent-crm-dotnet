@@ -318,6 +318,10 @@ public sealed class ContractsTests
         Assert.Equal(a, await host.NextAssigneeAsync("helpdesk", "team-3", team));
         Assert.Null(await host.NextAssigneeAsync("helpdesk", "team-4", []));
 
+        // Several turns in one unit of work: the second sees the first, and the unit saves (no duplicate row for a person).
+        Assert.Equal([a, b, c, a], await host.NextAssigneesInOneUnitAsync("helpdesk", "team-5", team, 4));
+        Assert.Equal(b, await host.NextAssigneeAsync("helpdesk", "team-5", team));
+
         // Names: lower-case letters, digits and hyphens; "crm" and the CRM's field prefixes are reserved.
         Assert.Throws<ArgumentException>(() => host.ClientOf("crm"));
         Assert.Throws<ArgumentException>(() => host.ClientOf("lead"));

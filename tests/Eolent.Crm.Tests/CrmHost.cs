@@ -342,6 +342,20 @@ public sealed class CrmHost : IAsyncDisposable
         return next;
     });
 
+    /// <summary>Several turns of a pool in one unit of work, saved once.</summary>
+    public Task<IReadOnlyList<Guid?>> NextAssigneesInOneUnitAsync(string module, string pool, IReadOnlyCollection<Guid> candidates, int count) => InScopeAsync(async sp =>
+    {
+        var client = sp.GetRequiredService<Eolent.Crm.Contracts.ICrm>().ForModule(module);
+        var turns = new List<Guid?>();
+        for (var i = 0; i < count; i++)
+        {
+            turns.Add(await client.NextAssigneeAsync(pool, candidates, CancellationToken.None));
+        }
+
+        await sp.GetRequiredService<Eolent.Kernel.Persistence.IUnitOfWork>().CommitAsync(CancellationToken.None);
+        return (IReadOnlyList<Guid?>)turns;
+    });
+
     public Eolent.Crm.Contracts.ICrmModuleClient ClientOf(string module)
     {
         using var scope = _app.Services.CreateScope();

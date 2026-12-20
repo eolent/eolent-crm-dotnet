@@ -84,6 +84,9 @@ public interface IRuleStore
 /// </summary>
 public sealed class RoundRobin(IRuleStore store, IIdGenerator ids, TimeProvider time)
 {
+    // Turns added in this unit of work and not saved yet: the store does not return them, and a second turn in the same unit must see them or it would add a second row for the same person.
+    private readonly List<AssignmentTurn> _added = [];
+
     /// <summary>The next person of <paramref name="poolKey"/> among <paramref name="candidates"/>, or null when there is none; records the turn without saving.</summary>
     public async Task<Guid?> NextAsync(string poolKey, IReadOnlyCollection<Guid> candidates, CancellationToken cancellationToken)
     {
@@ -95,7 +98,8 @@ public sealed class RoundRobin(IRuleStore store, IIdGenerator ids, TimeProvider 
             return null;
         }
 
-        var turns = await store.GetTurnsAsync(poolKey, cancellationToken).ConfigureAwait(false);
+        var turns = (await store.GetTurnsAsync(poolKey, cancellationToken).ConfigureAwait(false)).ToList();
+        turns.AddRange(_added.Where(a => a.PoolKey == poolKey && !turns.Any(t => t.UserId == a.UserId)));
         var byUser = turns.ToDictionary(static t => t.UserId);
         var next = people.OrderBy(p => byUser.TryGetValue(p, out var t) ? t.AssignedAt : DateTimeOffset.MinValue).ThenBy(static p => p).First();
 
@@ -109,7 +113,9 @@ public sealed class RoundRobin(IRuleStore store, IIdGenerator ids, TimeProvider 
         }
         else
         {
-            store.Add(new AssignmentTurn { Id = ids.NewId(), PoolKey = poolKey, UserId = next, AssignedAt = stamp });
+            var added = new AssignmentTurn { Id = ids.NewId(), PoolKey = poolKey, UserId = next, AssignedAt = stamp };
+            _added.Add(added);
+            store.Add(added);
         }
 
         return next;
