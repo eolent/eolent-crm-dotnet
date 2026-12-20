@@ -306,7 +306,7 @@ public sealed class CrmHost : IAsyncDisposable
         return message.Id;
     });
 
-    public Task<int> RunMoveBodiesAsync() => InScopeAsync(sp => sp.GetRequiredService<MailBodyMoveService>().RunAsync(100, CancellationToken.None));
+    public Task<int> RunMoveBodiesAsync() => InScopeAsync(sp => sp.GetRequiredService<MailBodyMoveService>().RunAsync(TimeSpan.FromMinutes(1), CancellationToken.None));
 
     public Task<string?> ReadBodyAsync(Guid id) => InScopeAsync(async sp => await sp.GetRequiredService<MailBodies>().ReadAsync((await sp.GetRequiredService<IEmailStore>().GetMessageAsync(id, CancellationToken.None))!, CancellationToken.None));
 

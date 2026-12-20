@@ -18,3 +18,5 @@ This repository builds against the kernel **from source** because the kernel rel
 11. **Parties** is packed from source too (`IPartyWriter` is not in a release yet): once the Parties release that has it is on nuget.org, set `EolentPartiesVersion` in `Directory.Packages.props` to it, delete `EolentPartiesKernelVersion`, `build/parties-from-source.sh`, the `parties-ref` input and step of `.github/actions/kernel-from-source/` and `PARTIES_REF` in `ci.yml`, and set the `parties` `versionRange` of `module.json`.
 
 Until then `KERNEL_REF` in `ci.yml` names the commit of `eolent-dotnet` the kernel is packed from.
+
+12. **Files module:** the CRM depends on the `files` module (message bodies, PRD E5). The release notes must tell hosts to install `FilesModule` before `CrmModule`, to build the files tables, and that removed message text stays in the files store for its retention (seven days at least). Run the job `Crm.Mail.MoveBodies` until no legacy body is left before the release that drops `EmailMessage.Body`.

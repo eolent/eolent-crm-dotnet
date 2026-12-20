@@ -863,7 +863,7 @@ public abstract class CrmDataContract
         for (var round = 0; round < 2; round++)
         {
             await using var scope = host.CreateAsyncScope();
-            Assert.Equal(round == 0 ? 1 : 0, await scope.ServiceProvider.GetRequiredService<MailBodyMoveService>().RunAsync(10, CancellationToken.None));
+            Assert.Equal(round == 0 ? 1 : 0, await scope.ServiceProvider.GetRequiredService<MailBodyMoveService>().RunAsync(TimeSpan.FromMinutes(1), CancellationToken.None));
         }
 
         await using (var scope = host.CreateAsyncScope())

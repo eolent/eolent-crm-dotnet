@@ -72,30 +72,56 @@ public sealed class MailBodies(IRecordFiles files)
 /// Moves the bodies that were logged before they went to the files module out of the message rows and into files (PRD E5). It is safe to run again and while mail arrives: a row
 /// is moved in a transaction of its own, a row that was erased in the meantime is left alone, and a message without a body in its row is not touched.
 /// </summary>
-public sealed class MailBodyMoveService(IEmailStore store, MailBodies bodies, IUnitOfWork unit)
+public sealed class MailBodyMoveService(IEmailStore store, MailBodies bodies, IUnitOfWork unit, TimeProvider time)
 {
-    /// <summary>Moves at most <paramref name="max"/> bodies and returns how many were moved.</summary>
-    public async Task<int> RunAsync(int max, CancellationToken cancellationToken)
+    private const int Batch = 100;
+
+    /// <summary>Moves bodies in batches until none is left or <paramref name="budget"/> has passed, and returns how many were moved. The budget is checked between messages.</summary>
+    public async Task<int> RunAsync(TimeSpan budget, CancellationToken cancellationToken)
     {
+        var deadline = time.GetUtcNow() + budget;
         var moved = 0;
-        foreach (var id in await store.GetLegacyBodyIdsAsync(max, cancellationToken).ConfigureAwait(false))
+        while (time.GetUtcNow() < deadline)
         {
-            var done = await CrmTransactions.RunAsync(unit, async token =>
+            var ids = await store.GetLegacyBodyIdsAsync(Batch, cancellationToken).ConfigureAwait(false);
+            if (ids.Count == 0)
             {
-                var message = await store.GetTrackedMessageAsync(id, token).ConfigureAwait(false);
-                if (message?.Body is null || message.BodyFileId is not null)
+                break;
+            }
+
+            var movedInBatch = 0;
+            foreach (var id in ids)
+            {
+                if (time.GetUtcNow() >= deadline)
                 {
-                    return false;
+                    return moved + movedInBatch;
                 }
 
-                message.BodyFileId = await bodies.StoreAsync(id, message.Body, token).ConfigureAwait(false);
-                message.Body = null;
-                await unit.CommitAsync(token).ConfigureAwait(false);
-                return true;
-            }, cancellationToken).ConfigureAwait(false);
-            if (done)
+                var done = await CrmTransactions.RunAsync(unit, async token =>
+                {
+                    var message = await store.GetTrackedMessageAsync(id, token).ConfigureAwait(false);
+                    if (message?.Body is null || message.BodyFileId is not null)
+                    {
+                        return false;
+                    }
+
+                    message.BodyFileId = await bodies.StoreAsync(id, message.Body, token).ConfigureAwait(false);
+                    message.Body = null;
+                    await unit.CommitAsync(token).ConfigureAwait(false);
+                    return true;
+                }, cancellationToken).ConfigureAwait(false);
+                if (done)
+                {
+                    movedInBatch++;
+                }
+            }
+
+            moved += movedInBatch;
+
+            // A batch in which nothing moved (every row was erased or moved by someone else meanwhile) ends the run, so it cannot spin.
+            if (movedInBatch == 0)
             {
-                moved++;
+                break;
             }
         }
 
@@ -103,14 +129,14 @@ public sealed class MailBodyMoveService(IEmailStore store, MailBodies bodies, IU
     }
 }
 
-/// <summary>The job <c>Crm.Mail.MoveBodies</c> (per tenant, daily): moves the bodies that are still in message rows into files (PRD E5).</summary>
+/// <summary>The job <c>Crm.Mail.MoveBodies</c> (per tenant, daily): moves the bodies that are still in message rows into files until none is left or eight minutes have passed (the job's timeout is ten), so a backlog drains in the first runs and not at a fixed number a day (PRD E5).</summary>
 public sealed class MailBodyMoveJob(MailBodyMoveService service) : IJob
 {
     /// <summary>The job's manifest name.</summary>
     public const string Name = "Crm.Mail.MoveBodies";
 
-    private const int MaxPerRun = 500;
+    private static readonly TimeSpan Budget = TimeSpan.FromMinutes(8);
 
     /// <inheritdoc />
-    public async Task RunAsync(JobContext context, CancellationToken cancellationToken) => await service.RunAsync(MaxPerRun, cancellationToken).ConfigureAwait(false);
+    public async Task RunAsync(JobContext context, CancellationToken cancellationToken) => await service.RunAsync(Budget, cancellationToken).ConfigureAwait(false);
 }

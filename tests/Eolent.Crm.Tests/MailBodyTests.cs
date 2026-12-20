@@ -96,6 +96,27 @@ public sealed class MailBodyTests
 
     [Fact]
     [Trait("requirement", "E5")]
+    public async Task A_backlog_larger_than_one_batch_drains_in_one_run_and_a_row_with_an_empty_body_moves_to_no_file()
+    {
+        await using var host = new CrmHost();
+        var ids = new System.Collections.Generic.List<Guid>();
+        for (var i = 0; i < 230; i++)
+        {
+            ids.Add(await host.AddLegacyMessageAsync(i == 0 ? string.Empty : "Body " + i));
+        }
+
+        Assert.Equal(230, await host.RunMoveBodiesAsync());
+        Assert.Equal(0, await host.RunMoveBodiesAsync());
+        Assert.Equal((null, null), await host.BodyOfRowAsync(ids[0]));
+        Assert.Equal(0, await host.BodyFileCountAsync(ids[0]));
+        var (column, file) = await host.BodyOfRowAsync(ids[229]);
+        Assert.Null(column);
+        Assert.NotNull(file);
+        Assert.Equal("Body 229", await host.ReadBodyAsync(ids[229]));
+    }
+
+    [Fact]
+    [Trait("requirement", "E5")]
     public async Task The_body_goes_with_the_message_when_its_people_are_erased_or_its_unreviewed_mail_expires()
     {
         await using var host = new CrmHost();
