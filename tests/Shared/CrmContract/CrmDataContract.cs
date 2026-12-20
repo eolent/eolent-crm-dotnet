@@ -793,4 +793,34 @@ public abstract class CrmDataContract
         Assert.Equal(2, entries.Count);
         Assert.Equal(survivor.Id == a ? 8 : 10, survivor.Score);
     }
+
+    [Fact]
+    [Trait("requirement", "Q1")]
+    [Trait("requirement", "Q6")]
+    public async Task The_report_queries_translate_on_the_database_and_find_the_seeded_rows()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        await using var scope = host.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var company = (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreateCompanyAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewCompany("Acme", "legalEntity"), CancellationToken.None)).Id;
+        var deal = (await sp.GetRequiredService<OpportunityService>().CreateAsync(new NewOpportunity("Deal", CompanyId: company, Value: 100, Currency: "EUR"), CancellationToken.None)).Opportunity;
+        await sp.GetRequiredService<ActivityService>().CreateAsync(new NewActivity("note", "Hello", Links: [new LinkInput("opportunity", deal.Id)]), CancellationToken.None);
+        await sp.GetRequiredService<LeadService>().CreateLeadAsync(new NewLead("Eve Adams", "eve@example.test"), CancellationToken.None);
+        var person = (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreatePersonAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewPerson("Eve", "Adams"), CancellationToken.None)).Id;
+        await sp.GetRequiredService<ProfileService>().SetStageAsync("person", person, "qualified", CancellationToken.None);
+
+        var reports = sp.GetRequiredService<ReportService>();
+        var filter = new ReportFilter(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        Assert.Equal(1, (await reports.PipelineAsync(filter, CancellationToken.None)).Sum(static s => s.Count));
+        Assert.Equal(1, (await reports.ConversionBySourceAsync(filter, CancellationToken.None)).Sum(static s => s.Leads));
+        Assert.Equal(1, (await reports.SalesAsync(filter, CancellationToken.None)).Open);
+        _ = await reports.ActivityAsync(filter, CancellationToken.None);
+        var stale = await reports.StaleAsync(filter, CancellationToken.None);
+        Assert.Equal(deal.Id, Assert.Single(stale.Items).Id);
+        Assert.False(stale.Truncated);
+        Assert.True(stale.Items[0].NoNextStep);
+        Assert.False(stale.Items[0].NoRecentActivity);
+        Assert.Equal(1, (await reports.FunnelAsync(filter, CancellationToken.None)).Stages.Single().Entered);
+    }
 }

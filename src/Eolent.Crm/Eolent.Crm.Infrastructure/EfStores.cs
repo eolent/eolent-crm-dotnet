@@ -878,3 +878,89 @@ public sealed class EfProfileStore(EolentDbContext context) : IProfileStore
         return [.. rows.Select(static r => new TagCount(r.Label, r.Count))];
     }
 }
+
+/// <summary>The read-only report queries (PRD Q1 to Q7): projections of stored rows, never written.</summary>
+public sealed class EfReportStore(EolentDbContext context) : IReportStore
+{
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ReportStage>> GetStagesAsync(Guid? pipelineId, CancellationToken cancellationToken)
+        => await context.Set<PipelineStage>().AsNoTracking().Where(s => pipelineId == null || s.PipelineId == pipelineId).Select(static s => new ReportStage(s.Id, s.PipelineId, s.Name, s.Kind, s.SortOrder)).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ReportOpportunity>> GetOpportunitiesAsync(ReportFilter filter, CancellationToken cancellationToken)
+        => await context.Set<Opportunity>().AsNoTracking()
+            .Where(o => o.ErasedAt == null && o.CreatedAt <= filter.To && (o.ClosedAt == null || o.ClosedAt >= filter.From)
+                && (filter.OwnerId == null || o.OwnerId == filter.OwnerId) && (filter.PipelineId == null || o.PipelineId == filter.PipelineId) && (filter.Source == null || o.Source == filter.Source))
+            .Select(static o => new ReportOpportunity(o.Id, o.Name, o.PipelineId, o.StageId, o.Value, o.Currency, o.Probability, o.OwnerId, o.Source, o.CreatedAt, o.ClosedAt))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ReportLeadRow>> GetLeadRowsAsync(ReportFilter filter, CancellationToken cancellationToken)
+    {
+        var changes = context.Set<LeadStatusChange>();
+        var opportunities = context.Set<Opportunity>();
+        var stages = context.Set<PipelineStage>();
+        return await context.Set<Lead>().AsNoTracking()
+            .Where(l => l.ErasedAt == null && l.Status != LeadStatuses.Merged && l.CreatedAt >= filter.From && l.CreatedAt <= filter.To && (filter.OwnerId == null || l.OwnerId == filter.OwnerId) && (filter.Source == null || l.Source == filter.Source))
+            .Select(l => new ReportLeadRow(
+                l.Source,
+                changes.Any(c => c.LeadId == l.Id && c.ToStatus == LeadStatuses.Qualified),
+                l.Status == LeadStatuses.Converted,
+                l.ConvertedOpportunityId != null && opportunities.Any(o => o.Id == l.ConvertedOpportunityId && stages.Any(s => s.Id == o.StageId && s.Kind == StageKinds.Won))))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ReportActivityCount>> GetDoneActivitiesAsync(ReportFilter filter, CancellationToken cancellationToken)
+        => await context.Set<Activity>().AsNoTracking()
+            .Where(a => a.DoneAt != null && a.DoneAt >= filter.From && a.DoneAt <= filter.To && (filter.OwnerId == null || a.OwnerId == filter.OwnerId))
+            .GroupBy(static a => new { a.OwnerId, a.Kind })
+            .Select(static g => new ReportActivityCount(g.Key.OwnerId, g.Key.Kind, g.Count()))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ReportOverdue>> GetOverdueTasksAsync(Guid? ownerId, DateTimeOffset now, CancellationToken cancellationToken)
+        => await context.Set<Activity>().AsNoTracking()
+            .Where(a => a.Kind == ActivityKinds.Task && a.DoneAt == null && a.DueAt != null && a.DueAt < now && (ownerId == null || a.OwnerId == ownerId))
+            .GroupBy(static a => a.OwnerId)
+            .Select(static g => new ReportOverdue(g.Key, g.Count()))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ReportStaleRow>> GetStaleOpportunitiesAsync(ReportFilter filter, DateTimeOffset now, DateTimeOffset staleBefore, int max, CancellationToken cancellationToken)
+    {
+        var openDeals = context.Set<Opportunity>().AsNoTracking().Where(o => o.ErasedAt == null && o.ClosedAt == null && (filter.OwnerId == null || o.OwnerId == filter.OwnerId) && (filter.PipelineId == null || o.PipelineId == filter.PipelineId) && (filter.Source == null || o.Source == filter.Source));
+        var links = context.Set<ActivityLink>().AsNoTracking().Where(l => l.RecordKind == RecordKinds.Opportunity && openDeals.Any(o => o.Id == l.RecordId));
+        var steps = context.Set<Activity>().AsNoTracking().Where(EfActivityStore.OpenStep(now));
+        var past = context.Set<Activity>().AsNoTracking().Where(a => a.At <= now);
+        var candidates = openDeals
+            .Select(o => new
+            {
+                o.Id,
+                o.Name,
+                o.OwnerId,
+                o.PipelineId,
+                o.StageId,
+                o.CreatedAt,
+                HasStep = links.Any(l => l.RecordId == o.Id && steps.Any(a => a.Id == l.ActivityId)),
+                Last = links.Where(l => l.RecordId == o.Id).Join(past, static l => l.ActivityId, static a => a.Id, static (_, a) => (DateTimeOffset?)a.At).Max(),
+            });
+        var rows = await candidates.Where(x => !x.HasStep || (x.Last ?? x.CreatedAt) < staleBefore)
+            .OrderBy(static x => x.CreatedAt).ThenBy(static x => x.Id).Take(max)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(static x => new ReportStaleRow(x.Id, x.Name, x.OwnerId, x.PipelineId, x.StageId, x.HasStep, x.Last, x.CreatedAt))];
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ReportStageChange>> GetStageChangesAsync(ReportFilter filter, CancellationToken cancellationToken)
+    {
+        var changes = context.Set<StageChange>().AsNoTracking();
+        var profiles = context.Set<CrmProfile>().AsNoTracking().Where(p => filter.OwnerId == null || p.OwnerId == filter.OwnerId);
+        return await changes.Where(c => c.ChangedAt <= filter.To
+                && profiles.Any(p => p.Id == c.ProfileId)
+                && changes.Any(c2 => c2.ProfileId == c.ProfileId && c2.ChangedAt >= filter.From && c2.ChangedAt <= filter.To))
+            .OrderBy(static c => c.ChangedAt)
+            .Select(static c => new ReportStageChange(c.ProfileId, c.FromStage, c.ToStage, c.ChangedAt))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+}

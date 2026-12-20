@@ -148,9 +148,11 @@ public sealed class ProfileService(
     public async Task<ProfileView> SetStageAsync(string partyKind, Guid partyId, string? stage, Guid? ruleId, Guid? signalId, CancellationToken cancellationToken, Action<IVersioned>? precondition = null)
     {
         await RequirePartyAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
-        var code = await options.RequireActiveAsync(OptionKinds.LifecycleStage, CrmText.Clean(stage) ?? throw new EolentValidationException([ValidationItem.Required("stage")]), "stage", cancellationToken).ConfigureAwait(false);
+        var wanted = CrmText.Clean(stage) ?? throw new EolentValidationException([ValidationItem.Required("stage")]);
         await CrmTransactions.RunAsync(unit, async token =>
         {
+            // The first use of the tenant installs the default stages; inside the unit so two first changes at once repeat instead of failing on the unique index.
+            var code = await options.RequireActiveAsync(OptionKinds.LifecycleStage, wanted, "stage", token).ConfigureAwait(false);
             var profile = await EnsureProfileAsync(partyKind, partyId, precondition, token).ConfigureAwait(false);
             if (!string.Equals(profile.LifecycleStage, code, StringComparison.Ordinal))
             {
