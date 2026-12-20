@@ -186,6 +186,7 @@ public static class CrmEndpoints
         ConsentEndpoints.Map(endpoints);
         ErasureEndpoints.Map(endpoints);
         EmailEndpoints.Map(endpoints);
+        MailboxEndpoints.Map(endpoints);
         return endpoints;
     }
 

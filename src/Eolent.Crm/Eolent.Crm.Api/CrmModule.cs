@@ -3,8 +3,10 @@ using Eolent.Crm.Application;
 using Eolent.Crm.Contracts;
 using Eolent.Crm.Infrastructure;
 using Eolent.Kernel.Data;
+using Eolent.Kernel.Http;
 using Eolent.Kernel.Jobs;
 using Eolent.Kernel.Modules;
+using Eolent.Kernel.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -69,6 +71,15 @@ public sealed class CrmModule : EolentModule
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Eolent.Kernel.Mail.IInboundMailHandler, CrmInboundMailHandler>());
         services.TryAddScoped<MailReviewService>();
         services.AddEolentJob<MailRetentionJob>(MailRetentionJob.Name);
+
+        // Mailboxes (PRD E4, D3): the password of a mailbox is a secret of its record (ADR 0026), so a Production host keeps its key ring; the IMAP server's address goes through the outgoing-address check.
+        services.AddEolentSecretColumn(MailboxSecrets.Password);
+        services.AddEolentOutgoingClient(ImapMailboxReader.ClientName);
+        services.TryAddScoped<IMailboxStore, EfMailboxStore>();
+        services.TryAddScoped<IMailboxReader, ImapMailboxReader>();
+        services.TryAddScoped<MailboxService>();
+        services.TryAddScoped<MailboxPollService>();
+        services.AddEolentJob<MailboxPollJob>(MailboxPollJob.Name);
         services.AddEolentJob<RemindersJob>(RemindersJob.Name);
 
         // Other modules use this one only through its Contracts project (ADR 0009).

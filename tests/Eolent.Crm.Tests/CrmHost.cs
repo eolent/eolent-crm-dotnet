@@ -43,6 +43,9 @@ public sealed class CrmHost : IAsyncDisposable
     public static readonly Guid OpportunitiesOnly = Guid.Parse("a1000000-0000-4000-8000-000000000009");
     public static readonly Guid Robot = Guid.Parse("f0000000-0000-4000-8000-000000000006");
 
+    /// <summary>The IMAP server of the tests: a folder of messages the mailbox job reads.</summary>
+    public FakeImap Imap { get; } = new();
+
     private readonly WebApplication _app;
     private readonly TestTokenIssuer _issuer = new();
 
@@ -159,8 +162,8 @@ public sealed class CrmHost : IAsyncDisposable
         builder.Services.AddSingleton<ITenantDirectory>(new Tenants());
         builder.Services.AddEolentAuthorization();
         var grants = new InMemoryGrantStore();
-        grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Profiles", "Crm.Profiles.Read", "Crm.Profiles.Update", "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Leads.Merge", "Crm.Leads.Import", "Crm.Reports", "Crm.Reports.Read", "Crm.Signals", "Crm.Signals.Record", "Crm.Signals.Read", "Crm.Rules", "Crm.Rules.Manage", "Crm.Erase", "Crm.Consent", "Crm.Consent.Read", "Crm.Consent.Manage", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
-        grants.Set(Ann, ConformanceFixture.TenantB, false, "Crm.Profiles", "Crm.Profiles.Read", "Crm.Profiles.Update", "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Leads.Merge", "Crm.Leads.Import", "Crm.Reports", "Crm.Reports.Read", "Crm.Signals", "Crm.Signals.Record", "Crm.Signals.Read", "Crm.Rules", "Crm.Rules.Manage", "Crm.Erase", "Crm.Consent", "Crm.Consent.Read", "Crm.Consent.Manage", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage");
+        grants.Set(Ann, ConformanceFixture.TenantA, false, "Crm.Profiles", "Crm.Profiles.Read", "Crm.Profiles.Update", "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Leads.Merge", "Crm.Leads.Import", "Crm.Reports", "Crm.Reports.Read", "Crm.Signals", "Crm.Signals.Record", "Crm.Signals.Read", "Crm.Rules", "Crm.Rules.Manage", "Crm.Erase", "Crm.Consent", "Crm.Consent.Read", "Crm.Consent.Manage", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage", "Crm.Mailboxes", "Crm.Mailboxes.Manage");
+        grants.Set(Ann, ConformanceFixture.TenantB, false, "Crm.Profiles", "Crm.Profiles.Read", "Crm.Profiles.Update", "Crm.Leads", "Crm.Leads.Read", "Crm.Leads.Create", "Crm.Leads.Update", "Crm.Leads.Convert", "Crm.Leads.Merge", "Crm.Leads.Import", "Crm.Reports", "Crm.Reports.Read", "Crm.Signals", "Crm.Signals.Record", "Crm.Signals.Read", "Crm.Rules", "Crm.Rules.Manage", "Crm.Erase", "Crm.Consent", "Crm.Consent.Read", "Crm.Consent.Manage", "Crm.Options", "Crm.Options.Manage", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Opportunities.Reopen", "Crm.Pipelines", "Crm.Pipelines.Manage", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Activities.Delete", "Crm.Email", "Crm.Email.Send", "Crm.Email.Read", "Crm.Email.Templates", "Crm.Email.Templates.Manage", "Crm.Mailboxes", "Crm.Mailboxes.Manage");
         grants.Set(Bob, ConformanceFixture.TenantA, false, "Crm.Profiles", "Crm.Profiles.Read", "Crm.Leads", "Crm.Leads.Read", "Crm.Opportunities", "Crm.Opportunities.Read", "Crm.Opportunities.Create", "Crm.Opportunities.Update", "Crm.Activities", "Crm.Activities.Read", "Crm.Activities.Create", "Crm.Activities.Update", "Crm.Email", "Crm.Email.Send");
         grants.Set(Carol, ConformanceFixture.TenantA, false);
         grants.Set(Dan, ConformanceFixture.TenantA, false, "Crm.Activities", "Crm.Activities.Read", "Crm.Email", "Crm.Email.Read");
@@ -177,6 +180,7 @@ public sealed class CrmHost : IAsyncDisposable
         builder.Services.AddEolentAudit();
         builder.Services.AddSingleton<IPrincipalDirectory>(new Directory());
         builder.Services.AddSingleton<IMailSender>(Mail);
+        builder.Services.AddSingleton<IMailboxReader>(Imap);
         builder.Services.AddEolentTestAuthentication(_issuer);
         // The identity module maps tokens to principals in its database; here the principals are the test tokens themselves.
         builder.Services.Replace(ServiceDescriptor.Transient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, NoTransformation>());
@@ -318,6 +322,37 @@ public sealed class CrmHost : IAsyncDisposable
 
     public Task<int> DueTaskCountAsync() => InScopeAsync(async sp => (await sp.GetRequiredService<IActivityStore>().GetDueTasksAsync(DateTimeOffset.UtcNow, 100, CancellationToken.None)).Count);
 
+    public Task<int> RunMailboxPollAsync() => InScopeAsync(sp => sp.GetRequiredService<MailboxPollService>().RunAsync(20, CancellationToken.None));
+
+    public Task<(string Status, int Failures, long? LastUid, long? Validity)> MailboxStateAsync(Guid id, string folder) => InScopeAsync(async sp =>
+    {
+        var store = sp.GetRequiredService<IMailboxStore>();
+        var mailbox = (await store.GetAsync(id, CancellationToken.None))!;
+        var f = (await store.GetFoldersAsync(id, CancellationToken.None)).Single(x => x.Name == folder);
+        return (mailbox.Status, mailbox.FailureCount, f.LastUid, f.UidValidity);
+    });
+
+    public Task<bool> MailboxExistsAsync(Guid id) => InScopeAsync(async sp => await sp.GetRequiredService<IMailboxStore>().GetAsync(id, CancellationToken.None) is not null);
+
+    public Task<int> FolderCountAsync(Guid id) => InScopeAsync(async sp => (await sp.GetRequiredService<IMailboxStore>().GetFoldersAsync(id, CancellationToken.None)).Count);
+
+    public Task<int> CountMailboxMessagesAsync(Guid id) => InScopeAsync(async sp => (await sp.GetRequiredService<IEmailStore>().GetTrackedMessagesOfMailboxAsync(id, 1000, CancellationToken.None)).Count);
+
+    public Task<int> CountParticipantsAsync(Guid messageId) => InScopeAsync(async sp => (await sp.GetRequiredService<IEmailStore>().GetParticipantsAsync(messageId, CancellationToken.None)).Count);
+
+    public Task<bool> MessageExistsAsync(string messageId) => InScopeAsync(sp => sp.GetRequiredService<IEmailStore>().MessageExistsAsync(messageId, CancellationToken.None));
+
+    public Task<Guid?> MessageIdOfAsync(Guid mailboxId) => InScopeAsync(async sp => (await sp.GetRequiredService<IEmailStore>().GetTrackedMessagesOfMailboxAsync(mailboxId, 1000, CancellationToken.None)).Select(static m => (Guid?)m.Id).FirstOrDefault());
+
+    public Task<string> StoredPasswordAsync(Guid id) => InScopeAsync(async sp => (await sp.GetRequiredService<IMailboxStore>().GetAsync(id, CancellationToken.None))!.ProtectedPassword);
+
+    /// <summary>Every message the outbox holds (events and audit entries) as JSON text.</summary>
+    public Task<IReadOnlyList<(string Type, string Json)>> OutboxAsync() => InScopeAsync(async sp =>
+    {
+        var due = await sp.GetRequiredService<Eolent.Kernel.Outbox.IOutboxStore>().GetDueAsync(5000, DateTimeOffset.UtcNow.AddDays(1), CancellationToken.None);
+        return (IReadOnlyList<(string, string)>)[.. due.Select(static m => (m.Type, m.Json))];
+    });
+
     public Task ReceiveAsync(Eolent.Kernel.Mail.InboundMailMessage message) => InScopeAsync(async sp =>
     {
         await sp.GetRequiredService<Eolent.Kernel.Mail.IInboundMailHandler>().HandleAsync(message, CancellationToken.None);
@@ -370,5 +405,53 @@ public sealed class CrmHost : IAsyncDisposable
         {
             System.IO.Directory.Delete(_keys, recursive: true);
         }
+    }
+}
+
+/// <summary>An IMAP server of the tests (the port the mailbox job reads through): folders of numbered messages. It can only be read.</summary>
+public sealed class FakeImap : IMailboxReader
+{
+    private readonly Dictionary<string, (long Validity, List<(long Uid, Eolent.Kernel.Mail.InboundMailMessage? Message)> Messages)> _folders = [];
+    private long _next = 1;
+
+    /// <summary>When set, every read fails as a broken connection would.</summary>
+    public bool Fail { get; set; }
+
+    /// <summary>The password of the last read; the tests compare it with the one they registered.</summary>
+    public string? LastPassword { get; private set; }
+
+    /// <summary>The server and the folder of every read.</summary>
+    public List<(string Host, int Port, string User, string Folder)> Reads { get; } = [];
+
+    public void AddFolder(string name, long validity = 1) => _folders[name] = (validity, []);
+
+    public long Add(string folder, Eolent.Kernel.Mail.InboundMailMessage? message)
+    {
+        var uid = _next++;
+        _folders[folder].Messages.Add((uid, message));
+        return uid;
+    }
+
+    public void ChangeValidity(string folder, long validity) => _folders[folder] = (validity, _folders[folder].Messages);
+
+    public Task<MailboxRead> ReadAsync(MailboxConnection connection, string folder, long? knownUidValidity, long? afterUid, int max, CancellationToken cancellationToken)
+    {
+        Reads.Add((connection.Host, connection.Port, connection.UserName, folder));
+        LastPassword = connection.Password;
+        if (Fail)
+        {
+            throw new System.IO.IOException("The server is down.");
+        }
+
+        var (validity, messages) = _folders[folder];
+        var end = messages.Count == 0 ? 0 : messages.Max(static m => m.Uid);
+        if (knownUidValidity != validity || afterUid is null)
+        {
+            return Task.FromResult(new MailboxRead(validity, end, Reset: true, [], More: false));
+        }
+
+        var found = messages.Where(m => m.Uid > afterUid.Value).OrderBy(static m => m.Uid).ToList();
+        var items = found.Take(max).Select(static m => new MailboxItem(m.Uid, m.Message)).ToList();
+        return Task.FromResult(new MailboxRead(validity, items.Count > 0 ? items[^1].Uid : afterUid.Value, Reset: false, items, found.Count > max));
     }
 }

@@ -181,6 +181,11 @@
       "parent": "Crm.Mailboxes"
     },
     {
+      "name": "Crm.Mailboxes.Poll",
+      "displayName": "Start the mailbox read",
+      "parent": "Crm.Mailboxes"
+    },
+    {
       "name": "Crm.Signals",
       "displayName": "Signals"
     },
@@ -392,6 +397,15 @@
       "auditing": true
     },
     {
+      "name": "Mailbox",
+      "description": "A mailbox the module reads over IMAP to log mail; the password is a secret of the record and is never read back, audited or published.",
+      "tenancy": "tenantScoped",
+      "auditing": true,
+      "sensitiveProperties": [
+        "protectedPassword"
+      ]
+    },
+    {
       "name": "EmailMessage",
       "description": "A logged message; its addresses, subject and body are never audited.",
       "tenancy": "tenantScoped",
@@ -542,6 +556,12 @@
       "description": "An inbound e-mail was logged or put on the review list (ids and counts only)."
     },
     {
+      "name": "crm.mailbox.failed",
+      "direction": "publishes",
+      "entity": "Mailbox",
+      "description": "A mailbox failed five runs in a row and was marked failed; the data carries the mailbox id only."
+    },
+    {
       "name": "crm.lead.erased",
       "direction": "publishes",
       "entity": "Lead",
@@ -598,6 +618,22 @@
       },
       "missedRuns": "runOnce",
       "runPermission": "Crm.Reminders.Run"
+    },
+    {
+      "name": "Crm.Mailboxes.Poll",
+      "displayName": "Read the registered mailboxes",
+      "schedule": {
+        "cron": "*/5 * * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT10M",
+      "retry": {
+        "maxAttempts": 3,
+        "backoff": "PT1M"
+      },
+      "missedRuns": "runOnce",
+      "runPermission": "Crm.Mailboxes.Poll"
     },
     {
       "name": "Crm.Mail.Retention.Run",
@@ -1118,6 +1154,51 @@
       "permission": "Crm.Email.Read",
       "tenancy": "tenantScoped",
       "entity": "EmailMessage"
+    },
+    {
+      "operationId": "crmMailboxesList",
+      "method": "GET",
+      "path": "/api/v1/crm/mailboxes",
+      "description": "The registered mailboxes by name, with their status. The password is never shown.",
+      "permission": "Crm.Mailboxes.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Mailbox"
+    },
+    {
+      "operationId": "crmMailboxesCreate",
+      "method": "POST",
+      "path": "/api/v1/crm/mailboxes",
+      "description": "Register a mailbox; the password is stored as a secret and never returned.",
+      "permission": "Crm.Mailboxes.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Mailbox"
+    },
+    {
+      "operationId": "crmMailboxesRemove",
+      "method": "DELETE",
+      "path": "/api/v1/crm/mailboxes/{mailboxId}",
+      "description": "Remove a mailbox with the messages that were read from it, their addresses, their email activities on the records and the threads that are left empty; audited. A repeat after an interruption goes on where it stopped.",
+      "permission": "Crm.Mailboxes.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Mailbox"
+    },
+    {
+      "operationId": "crmMailboxesGet",
+      "method": "GET",
+      "path": "/api/v1/crm/mailboxes/{mailboxId}",
+      "description": "One mailbox, with its status, its folders and when it was last read. The password is never shown.",
+      "permission": "Crm.Mailboxes.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Mailbox"
+    },
+    {
+      "operationId": "crmMailboxesUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/crm/mailboxes/{mailboxId}",
+      "description": "Change a mailbox (a property that is left out stays): folders is the whole new list; active=true turns a failed or paused mailbox on again and active=false pauses it. A new host, port, user name or password takes the folders' positions away, so reading starts again from the end of each folder.",
+      "permission": "Crm.Mailboxes.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "Mailbox"
     },
     {
       "operationId": "crmOpportunitiesList",

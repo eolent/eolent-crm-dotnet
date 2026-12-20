@@ -21,6 +21,7 @@
     <PackageVersion Include="Eolent.Kernel.AspNetCore" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Kernel.Data" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Kernel.Validation" Version="$(EolentKernelVersion)" />
+    <PackageVersion Include="Eolent.Kernel.Http" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Kernel.Testing" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Kernel.Testing.Data.PostgreSql" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Kernel.Testing.Data.SqlServer" Version="$(EolentKernelVersion)" />
@@ -28,6 +29,8 @@
     <PackageVersion Include="Eolent.Identity.Contracts" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Jobs" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Mail" Version="$(EolentKernelVersion)" />
+    <!-- IMAP client of the mailbox sync (E4), the one the kernel's mail module already uses (MIT; brings MimeKit and BouncyCastle.Cryptography, MIT): hub ADR 0005, row of 2026-12-11. -->
+    <PackageVersion Include="MailKit" Version="5.1.0" />
     <PackageVersion Include="Eolent.Settings" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Audit" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Tenants" Version="$(EolentKernelVersion)" />
