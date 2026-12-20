@@ -243,12 +243,14 @@ public sealed class MailboxTests
         Assert.Equal(2, await EmailActivitiesOfAsync(ann, lead));
         var messageId = (await host.MessageIdOfAsync(id))!.Value;
         Assert.True(await host.CountParticipantsAsync(messageId) > 0);
+        Assert.Equal(1, await host.BodyFileCountAsync(messageId));
 
         Assert.Equal(HttpStatusCode.Forbidden, (await host.Client(CrmHost.Bob).DeleteAsync("/api/v1/crm/mailboxes/" + id)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await ann.DeleteAsync("/api/v1/crm/mailboxes/" + id)).StatusCode);
         Assert.False(await host.MailboxExistsAsync(id));
         Assert.Equal(0, await host.CountMailboxMessagesAsync(id));
         Assert.Equal(0, await host.CountParticipantsAsync(messageId));
+        Assert.Equal(0, await host.BodyFileCountAsync(messageId));
         Assert.False(await host.MessageExistsAsync("<d1@x>"));
         Assert.False(await host.MessageExistsAsync("<d2@x>"));
         Assert.True(await host.MessageExistsAsync("<keep@x>"));

@@ -122,6 +122,7 @@ public sealed class MailboxService(
     IMailboxStore store,
     IEmailStore emails,
     IActivityStore activities,
+    MailBodies bodies,
     RecordSecret secrets,
     IUnitOfWork unit,
     IAuditTrail audit,
@@ -305,6 +306,7 @@ public sealed class MailboxService(
                     activities.Remove(activity);
                 }
 
+                await bodies.DropAsync(message.Id, cancellationToken).ConfigureAwait(false);
                 emails.Remove(message);
             }
 

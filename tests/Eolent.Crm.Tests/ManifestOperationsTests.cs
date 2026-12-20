@@ -55,7 +55,7 @@ public sealed class ManifestOperationsTests
         }
 
         var builder = WebApplication.CreateBuilder();
-        builder.Services.AddEolent(b => b.AddModule(new Eolent.Audit.Api.AuditModule()).AddModule(new Eolent.Identity.Api.IdentityModule()).AddModule(new Eolent.Settings.Api.SettingsModule()).AddModule(new Eolent.Jobs.Api.JobsModule()).AddModule(new Eolent.Mail.Api.MailModule()).AddModule(new Eolent.Parties.Api.PartiesModule()).AddModule(new CrmModule()));
+        builder.Services.AddEolent(b => b.AddModule(new Eolent.Audit.Api.AuditModule()).AddModule(new Eolent.Identity.Api.IdentityModule()).AddModule(new Eolent.Settings.Api.SettingsModule()).AddModule(new Eolent.Jobs.Api.JobsModule()).AddModule(new Eolent.Files.Api.FilesModule(new Eolent.Files.Application.FilesOptions { Folder = System.IO.Path.GetTempPath() })).AddModule(new Eolent.Mail.Api.MailModule()).AddModule(new Eolent.Parties.Api.PartiesModule()).AddModule(new CrmModule()));
         Services(builder.Services);
         using var app = builder.Build();
         app.MapEolentCrm();

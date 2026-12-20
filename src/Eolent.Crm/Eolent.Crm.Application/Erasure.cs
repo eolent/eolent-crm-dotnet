@@ -74,6 +74,7 @@ public sealed class ErasureService(
     IUnitOfWork unit,
     IAuditTrail audit,
     IOutbox outbox,
+    MailBodies bodies,
     SuppressionHasher hasher,
     TimeProvider time)
 {
@@ -177,7 +178,7 @@ public sealed class ErasureService(
             {
                 if (await store.CountParticipantsAsync(message.Id, cancellationToken).ConfigureAwait(false) == 0)
                 {
-                    ClearMessage(message);
+                    await ClearMessageAsync(message, cancellationToken).ConfigureAwait(false);
                     emptied.Add(message.Id);
                 }
             }
@@ -303,7 +304,7 @@ public sealed class ErasureService(
             message.ParticipantCount = Math.Max(0, remaining);
             if (remaining <= 0)
             {
-                ClearMessage(message);
+                await ClearMessageAsync(message, cancellationToken).ConfigureAwait(false);
                 emptied.Add(message.Id);
             }
         }
@@ -320,11 +321,13 @@ public sealed class ErasureService(
         return true;
     }
 
-    private static void ClearMessage(EmailMessage message)
+    private async Task ClearMessageAsync(EmailMessage message, CancellationToken cancellationToken)
     {
         message.Subject = null;
         message.Body = null;
+        message.BodyFileId = null;
         message.AttachmentsJson = null;
+        await bodies.DropAsync(message.Id, cancellationToken).ConfigureAwait(false);
     }
 }
 

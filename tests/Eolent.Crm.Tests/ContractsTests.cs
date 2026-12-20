@@ -406,6 +406,9 @@ public sealed class ContractsTests
         foreach (var assembly in new[] { typeof(Eolent.Crm.Contracts.ICrm), typeof(Eolent.Crm.Application.LeadService), typeof(Eolent.Crm.Infrastructure.EfMailboxStore), typeof(Eolent.Crm.Api.CrmModule) }.Select(static t => t.Assembly))
         {
             Assert.All(assembly.GetReferencedAssemblies().Select(static r => r.Name!).Where(static n => n.StartsWith("Eolent.Parties", StringComparison.Ordinal)), static n => Assert.Equal("Eolent.Parties.Contracts", n));
+
+            // The same for Files (PRD E5): a message body goes through IRecordFiles, never through the module's tables or its Application, Domain or Infrastructure.
+            Assert.All(assembly.GetReferencedAssemblies().Select(static r => r.Name!).Where(static n => n.StartsWith("Eolent.Files", StringComparison.Ordinal)), static n => Assert.Equal("Eolent.Files.Contracts", n));
         }
 
         // The tables are the model's, so moving code around cannot hide one: every table of a CRM entity is the CRM's own.

@@ -530,6 +530,10 @@ public sealed class EfEmailStore(EolentDbContext context) : IEmailStore
     public Task<EmailMessage?> GetTrackedMessageAsync(Guid id, CancellationToken cancellationToken) => context.Set<EmailMessage>().SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Guid>> GetLegacyBodyIdsAsync(int max, CancellationToken cancellationToken)
+        => await context.Set<EmailMessage>().AsNoTracking().Where(static m => m.Body != null && m.BodyFileId == null).OrderBy(static m => m.Id).Select(static m => m.Id).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<EmailMessage>> GetExpiredPendingAsync(DateTimeOffset cutoff, int max, CancellationToken cancellationToken)
         => await context.Set<EmailMessage>().Where(m => (m.ReviewState == "pending" || m.ReviewState == "ignored") && m.SentAt < cutoff).OrderBy(static m => m.SentAt).Take(max).ToListAsync(cancellationToken).ConfigureAwait(false);
 

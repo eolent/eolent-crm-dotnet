@@ -13,6 +13,7 @@ using Eolent.Kernel.Authorization;
 using Eolent.Kernel.Data;
 using Eolent.Kernel.Errors;
 using Eolent.Kernel.Modules;
+using Eolent.Kernel.Persistence;
 using Eolent.Kernel.Tenants;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -47,6 +48,17 @@ public abstract class CrmDataContract
             => Task.FromResult<IReadOnlyList<PrincipalContact>>([.. ids.Select(static id => new PrincipalContact(id, "x@example.test", null))]);
     }
 
+    private sealed class HostEnvironment : Microsoft.Extensions.Hosting.IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Testing";
+
+        public string ApplicationName { get; set; } = "crm-contract";
+
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
+    }
+
     private sealed class Callers : ICallerAccessor
     {
         public Caller? Current { get; } = new Caller(PrincipalKind.User, Ann, TenantA);
@@ -61,12 +73,13 @@ public abstract class CrmDataContract
         services.AddLogging();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddSingleton<ITenantDirectory, ActiveTenants>();
+        services.AddSingleton<Microsoft.Extensions.Hosting.IHostEnvironment>(new HostEnvironment());
         if (time is not null)
         {
             services.AddSingleton(time);
         }
 
-        services.AddEolent(m => m.AddModule(new Eolent.Audit.Api.AuditModule()).AddModule(new Eolent.Identity.Api.IdentityModule()).AddModule(new Eolent.Settings.Api.SettingsModule()).AddModule(new Eolent.Jobs.Api.JobsModule()).AddModule(new Eolent.Parties.Api.PartiesModule()).AddModule(new CrmModule()));
+        services.AddEolent(m => m.AddModule(new Eolent.Audit.Api.AuditModule()).AddModule(new Eolent.Identity.Api.IdentityModule()).AddModule(new Eolent.Settings.Api.SettingsModule()).AddModule(new Eolent.Jobs.Api.JobsModule()).AddModule(new Eolent.Files.Api.FilesModule(new Eolent.Files.Application.FilesOptions { Folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "crm-contract-files-" + Guid.NewGuid().ToString("N")) })).AddModule(new Eolent.Parties.Api.PartiesModule()).AddModule(new CrmModule()));
         services.AddEolentTenancy();
         services.AddEolentAuthorization();
         services.AddEolentData<Context>((_, options) => UseProvider(options, database));
@@ -827,6 +840,40 @@ public abstract class CrmDataContract
         Assert.True(stale.Items[0].NoNextStep);
         Assert.False(stale.Items[0].NoRecentActivity);
         Assert.Equal(1, (await reports.FunnelAsync(filter, CancellationToken.None)).Stages.Single().Entered);
+    }
+
+    [Fact]
+    [Trait("requirement", "E5")]
+    public async Task A_body_logged_before_files_moves_out_of_its_row_into_a_file_of_the_message_on_the_database()
+    {
+        await using var host = NewHost();
+        using var tenant = AmbientTenantContext.Use(TenantA);
+        Guid id;
+        await using (var scope = host.CreateAsyncScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<IEmailStore>();
+            var thread = new EmailThread { Id = Guid.NewGuid(), ThreadKey = "t-" + Guid.NewGuid().ToString("N") };
+            store.Add(thread);
+            var message = new EmailMessage { Id = Guid.NewGuid(), ThreadId = thread.Id, MessageId = "<old@x>", Direction = "inbound", SentAt = DateTimeOffset.UtcNow, Subject = "Old", Body = "Příliš žluťoučký kůň", ReviewState = "pending" };
+            store.Add(message);
+            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(CancellationToken.None);
+            id = message.Id;
+        }
+
+        for (var round = 0; round < 2; round++)
+        {
+            await using var scope = host.CreateAsyncScope();
+            Assert.Equal(round == 0 ? 1 : 0, await scope.ServiceProvider.GetRequiredService<MailBodyMoveService>().RunAsync(10, CancellationToken.None));
+        }
+
+        await using (var scope = host.CreateAsyncScope())
+        {
+            var message = (await scope.ServiceProvider.GetRequiredService<IEmailStore>().GetMessageAsync(id, CancellationToken.None))!;
+            Assert.Null(message.Body);
+            Assert.NotNull(message.BodyFileId);
+            Assert.Equal("Příliš žluťoučký kůň", await scope.ServiceProvider.GetRequiredService<MailBodies>().ReadAsync(message, CancellationToken.None));
+            Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<Eolent.Files.Contracts.IRecordFiles>().CountAsync(new Eolent.Files.Contracts.FileOwner(MailBodies.OwnerType, id), CancellationToken.None));
+        }
     }
 
     [Fact]

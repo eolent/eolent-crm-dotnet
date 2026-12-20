@@ -4,7 +4,7 @@ This repository builds against the kernel **from source** because the kernel rel
 
 ## What to switch at the release
 
-1. **Release the kernel** (`eolent-dotnet`, version `V`) with the mail module and `IPrincipalDirectory`. Nothing here publishes it.
+1. **Release the kernel** (`eolent-dotnet`, version `V`) with the mail module, `IPrincipalDirectory`, inbound mail and `Eolent.Files.Contracts` (the files of a record for other modules). Nothing here publishes it.
 2. In `Directory.Packages.props`: set `EolentKernelVersion` to `V`.
 3. In `nuget.config`: delete the `kernel-dev` source.
 4. Delete `build/kernel-from-source.sh` and `.github/actions/kernel-from-source/`, and the steps `uses: ./.github/actions/kernel-from-source` and the `KERNEL_REF` variable in `.github/workflows/ci.yml`.

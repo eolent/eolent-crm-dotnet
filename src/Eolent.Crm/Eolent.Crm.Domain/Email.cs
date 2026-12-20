@@ -94,8 +94,14 @@ public sealed class EmailMessage : ITenantScoped
     /// <summary>The subject; cleared by erasure.</summary>
     public string? Subject { get; set; }
 
-    /// <summary>The body; cleared by erasure. Kept in this table until the files module can hold it (PRD E5).</summary>
+    /// <summary>
+    /// The body of a message that was logged before bodies went to the files module (PRD E5); cleared by erasure. New messages never write it, and the job
+    /// <c>Crm.Mail.MoveBodies</c> moves the rows that still have it into files. The column goes in a later release.
+    /// </summary>
     public string? Body { get; set; }
+
+    /// <summary>The file of the files module that holds the body (PRD E5, ADR 0029), or null when the message has no body or it was erased.</summary>
+    public Guid? BodyFileId { get; set; }
 
     /// <summary>How many addresses the message has.</summary>
     public int ParticipantCount { get; set; }

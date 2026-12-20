@@ -225,6 +225,6 @@ internal static class EmailEndpoints
     private static async Task<IResult> GetMessageAsync(string messageId, HttpContext context, EmailService service)
     {
         var (message, participants) = await service.GetMessageAsync(ParseId(messageId), context.RequestAborted).ConfigureAwait(false);
-        return Results.Ok(new EmailMessageResponse(message.Id, message.Direction, message.SentAt, message.Subject, message.Body, message.ActivityId, [.. participants.Select(static p => new ParticipantResponse(p.Role, p.Address, p.LeadId, p.PersonId))]));
+        return Results.Ok(new EmailMessageResponse(message.Id, message.Direction, message.SentAt, message.Subject, await service.ReadBodyAsync(message, context.RequestAborted).ConfigureAwait(false), message.ActivityId, [.. participants.Select(static p => new ParticipantResponse(p.Role, p.Address, p.LeadId, p.PersonId))]));
     }
 }

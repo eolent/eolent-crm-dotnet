@@ -62,6 +62,9 @@ public interface IEmailStore
     /// <summary>One tracked message, or null.</summary>
     Task<EmailMessage?> GetTrackedMessageAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>The ids of at most <paramref name="max"/> messages that still have their body in the row (PRD E5).</summary>
+    Task<IReadOnlyList<Guid>> GetLegacyBodyIdsAsync(int max, CancellationToken cancellationToken);
+
     /// <summary>Pending messages received before <paramref name="cutoff"/>, tracked.</summary>
     Task<IReadOnlyList<EmailMessage>> GetExpiredPendingAsync(DateTimeOffset cutoff, int max, CancellationToken cancellationToken);
 
@@ -138,6 +141,7 @@ public sealed partial class EmailService(
     IPersonLookup people,
     IPrincipalDirectory directory,
     IMailSender mail,
+    MailBodies bodies,
     IDefaultCultureProvider cultures,
     ITenantContext tenants,
     ICallerAccessor callers,
@@ -314,7 +318,7 @@ public sealed partial class EmailService(
                 }
 
                 store.Add(new EmailThread { Id = threadId, ThreadKey = logicalId });
-                store.Add(new EmailMessage { Id = messageId, ThreadId = threadId, MessageId = logicalId, Direction = MailDirections.Outbound, SentAt = now, Subject = item.Subject, Body = item.Text, ParticipantCount = 1, SenderId = caller.Id, ActivityId = activityId });
+                store.Add(new EmailMessage { Id = messageId, ThreadId = threadId, MessageId = logicalId, Direction = MailDirections.Outbound, SentAt = now, Subject = item.Subject, BodyFileId = await bodies.StoreAsync(messageId, item.Text, token).ConfigureAwait(false), ParticipantCount = 1, SenderId = caller.Id, ActivityId = activityId });
                 store.Add(new EmailParticipant { Id = ids.NewId(), MessageId = messageId, Role = "to", Address = item.Address, AddressKey = item.Address.ToLowerInvariant(), LeadId = item.LeadId, PersonId = item.PersonId });
                 activities.Add(new Activity { Id = activityId, Kind = ActivityKinds.Email, Subject = item.Subject, SearchKey = item.Subject.ToLowerInvariant(), OwnerId = caller.Id, At = now, OccurredAt = now, EmailMessageId = messageId, CreatedBy = caller.Id, CreatedAt = now, UpdatedAt = now });
                 var links = new List<(string Kind, Guid Id)> { item.LeadId is { } l ? (RecordKinds.Lead, l) : (RecordKinds.Person, item.PersonId!.Value) };
@@ -405,6 +409,9 @@ public sealed partial class EmailService(
         var message = await store.GetMessageAsync(id, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound();
         return (message, await store.GetParticipantsAsync(id, cancellationToken).ConfigureAwait(false));
     }
+
+    /// <summary>The body of a logged message (PRD E5); opening it is in the audit log of the files module.</summary>
+    public Task<string?> ReadBodyAsync(EmailMessage message, CancellationToken cancellationToken) => bodies.ReadAsync(message, cancellationToken);
 
     internal static EmailTemplate Pick(IReadOnlyList<EmailTemplate> siblings, EmailTemplate chosen, string? language, string? tenantDefault)
     {

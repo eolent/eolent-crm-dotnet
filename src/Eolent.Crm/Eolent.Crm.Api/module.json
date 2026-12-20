@@ -18,6 +18,10 @@
       "versionRange": ">=0.2.0-alpha.1 <0.3.0"
     },
     {
+      "name": "files",
+      "versionRange": ">=0.2.0-alpha.13 <0.3.0"
+    },
+    {
       "name": "jobs",
       "versionRange": ">=0.2.0-alpha.1 <0.3.0"
     },
@@ -257,6 +261,11 @@
       "name": "Crm.Mail.Retention.Run",
       "displayName": "Start the retention run",
       "parent": "Crm.Mail.Retention"
+    },
+    {
+      "name": "Crm.Mail.MoveBodies",
+      "displayName": "Start the move of mail bodies into files",
+      "parent": "Crm.Mail"
     },
     {
       "name": "Crm.Scores",
@@ -650,6 +659,22 @@
       },
       "missedRuns": "runOnce",
       "runPermission": "Crm.Mail.Retention.Run"
+    },
+    {
+      "name": "Crm.Mail.MoveBodies",
+      "displayName": "Move the bodies of logged mail into files",
+      "schedule": {
+        "cron": "29 3 * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT10M",
+      "retry": {
+        "maxAttempts": 3,
+        "backoff": "PT1M"
+      },
+      "missedRuns": "runOnce",
+      "runPermission": "Crm.Mail.MoveBodies"
     },
     {
       "name": "Crm.Scores.Expire.Run",

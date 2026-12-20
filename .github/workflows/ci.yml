@@ -11,7 +11,7 @@ permissions:
 env:
   # TEMPORARY (docs/before-release.md): the commit of eolent/eolent-dotnet that the kernel is packed from.
   PARTIES_REF: c086d21efca550079405fee9977f0f50c50f1760  # TEMPORARY: a main commit with IPartyWriter (Parties K5, K6)
-  KERNEL_REF: 731a00c121c4f12b2b8e6561b0682d7ec9032d19  # TEMPORARY: a main commit with the mail contract (ADR 0032) and inbound mail (ADR 0035)
+  KERNEL_REF: 5390692dfe68403dd3b1430286dbf896be677f8f  # TEMPORARY: a main commit with the mail contract (ADR 0032), inbound mail (ADR 0035) and Eolent.Files.Contracts
 
 concurrency:
   # A new push to a pull request cancels the run of the commit it replaces; runs on main are never cancelled.
@@ -135,4 +135,4 @@ jobs:
         with:
           node-version: 22
       - name: "CRM (the allowed list is what the plan has not built yet)"
-        run: node hub/scripts/requirements-check.mjs hub/docs/prd/crm.md tests/Eolent.Crm.Tests tests/Shared/CrmContract --module crm --fail-on-missing --allow-missing E5,E8,C5
+        run: node hub/scripts/requirements-check.mjs hub/docs/prd/crm.md tests/Eolent.Crm.Tests tests/Shared/CrmContract --module crm --fail-on-missing --allow-missing E8,C5

@@ -71,6 +71,11 @@ public sealed class CrmModule : EolentModule
         services.TryAddScoped<CrmInboundMailHandler>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Eolent.Kernel.Mail.IInboundMailHandler, CrmInboundMailHandler>());
         services.TryAddScoped<MailReviewService>();
+
+        // The body of a logged message is a file of the message in the files module (PRD E5); bodies logged before that are moved by a job.
+        services.TryAddScoped<MailBodies>();
+        services.TryAddScoped<MailBodyMoveService>();
+        services.AddEolentJob<MailBodyMoveJob>(MailBodyMoveJob.Name);
         services.AddEolentJob<MailRetentionJob>(MailRetentionJob.Name);
 
         // Mailboxes (PRD E4, D3): the password of a mailbox is a secret of its record (ADR 0026), so a Production host keeps its key ring; the IMAP server's address goes through the outgoing-address check.
