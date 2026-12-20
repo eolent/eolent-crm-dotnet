@@ -12276,6 +12276,549 @@
         }
       }
     },
+    "/api/v1/crm/reports/activity": {
+      "get": {
+        "operationId": "crmReportsActivity",
+        "tags": [
+          "crm"
+        ],
+        "summary": "Activity (Q5): activities done in the range per owner and kind, and the open tasks that are overdue now per owner.",
+        "x-eolent-permission": "Crm.Reports.Read",
+        "x-eolent-tenancy": "tenantScoped",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The start of the range (ISO 8601 date or date and time, inclusive).",
+            "required": true
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The end of the range (inclusive); at most 800 days after from.",
+            "required": true
+          },
+          {
+            "name": "ownerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this owner."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Activity (Q5): activities done in the range per owner and kind, and the open tasks that are overdue now per owner."
+          },
+          "400": {
+            "description": "The request is malformed or fails validation, or a tenant is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, the feature is off, or the tenant is suspended or does not match.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/crm/reports/conversion-by-source": {
+      "get": {
+        "operationId": "crmReportsConversionBySource",
+        "tags": [
+          "crm"
+        ],
+        "summary": "Conversion by source (Q3): per lead source, the leads created in the range, how many became qualified, how many were converted, and how many of those have a won opportunity.",
+        "x-eolent-permission": "Crm.Reports.Read",
+        "x-eolent-tenancy": "tenantScoped",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The start of the range (ISO 8601 date or date and time, inclusive).",
+            "required": true
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The end of the range (inclusive); at most 800 days after from.",
+            "required": true
+          },
+          {
+            "name": "ownerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this owner."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conversion by source (Q3): per lead source, the leads created in the range, how many became qualified, how many were converted, and how many of those have a won opportunity."
+          },
+          "400": {
+            "description": "The request is malformed or fails validation, or a tenant is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, the feature is off, or the tenant is suspended or does not match.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/crm/reports/lifecycle-funnel": {
+      "get": {
+        "operationId": "crmReportsLifecycleFunnel",
+        "tags": [
+          "crm"
+        ],
+        "summary": "Lifecycle funnel (Q7): the profiles that entered each lifecycle stage in the range and the median days between consecutive stages. Narrowed by owner only.",
+        "x-eolent-permission": "Crm.Reports.Read",
+        "x-eolent-tenancy": "tenantScoped",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The start of the range (ISO 8601 date or date and time, inclusive).",
+            "required": true
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The end of the range (inclusive); at most 800 days after from.",
+            "required": true
+          },
+          {
+            "name": "ownerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this owner."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lifecycle funnel (Q7): the profiles that entered each lifecycle stage in the range and the median days between consecutive stages. Narrowed by owner only."
+          },
+          "400": {
+            "description": "The request is malformed or fails validation, or a tenant is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, the feature is off, or the tenant is suspended or does not match.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/crm/reports/pipeline": {
+      "get": {
+        "operationId": "crmReportsPipeline",
+        "tags": [
+          "crm"
+        ],
+        "summary": "Pipeline report (Q2): per stage the number of open opportunities, their value and the value weighted by probability, per currency. The range limits to opportunities created by its end and not closed before its start.",
+        "x-eolent-permission": "Crm.Reports.Read",
+        "x-eolent-tenancy": "tenantScoped",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The start of the range (ISO 8601 date or date and time, inclusive).",
+            "required": true
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The end of the range (inclusive); at most 800 days after from.",
+            "required": true
+          },
+          {
+            "name": "ownerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this owner."
+          },
+          {
+            "name": "pipelineId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this pipeline."
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this source code."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pipeline report (Q2): per stage the number of open opportunities, their value and the value weighted by probability, per currency. The range limits to opportunities created by its end and not closed before its start."
+          },
+          "400": {
+            "description": "The request is malformed or fails validation, or a tenant is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, the feature is off, or the tenant is suspended or does not match.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/crm/reports/sales": {
+      "get": {
+        "operationId": "crmReportsSales",
+        "tags": [
+          "crm"
+        ],
+        "summary": "Sales figures (Q4): win rate (won over won plus lost, closed in the range), average won value, sales cycle in days (average and median) and velocity, per currency.",
+        "x-eolent-permission": "Crm.Reports.Read",
+        "x-eolent-tenancy": "tenantScoped",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The start of the range (ISO 8601 date or date and time, inclusive).",
+            "required": true
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The end of the range (inclusive); at most 800 days after from.",
+            "required": true
+          },
+          {
+            "name": "ownerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this owner."
+          },
+          {
+            "name": "pipelineId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this pipeline."
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this source code."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales figures (Q4): win rate (won over won plus lost, closed in the range), average won value, sales cycle in days (average and median) and velocity, per currency."
+          },
+          "400": {
+            "description": "The request is malformed or fails validation, or a tenant is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, the feature is off, or the tenant is suspended or does not match.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/crm/reports/stale-deals": {
+      "get": {
+        "operationId": "crmReportsStaleDeals",
+        "tags": [
+          "crm"
+        ],
+        "summary": "Stale deals (Q6): open opportunities with no next step or with no activity for Crm.Stale.Days days (default 14). The range is not used; the answer is as of now.",
+        "x-eolent-permission": "Crm.Reports.Read",
+        "x-eolent-tenancy": "tenantScoped",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The start of the range (ISO 8601 date or date and time, inclusive).",
+            "required": true
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The end of the range (inclusive); at most 800 days after from.",
+            "required": true
+          },
+          {
+            "name": "ownerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this owner."
+          },
+          {
+            "name": "pipelineId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this pipeline."
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this source code."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stale deals (Q6): open opportunities with no next step or with no activity for Crm.Stale.Days days (default 14). The range is not used; the answer is as of now."
+          },
+          "400": {
+            "description": "The request is malformed or fails validation, or a tenant is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, the feature is off, or the tenant is suspended or does not match.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/crm/rules": {
       "get": {
         "operationId": "crmRulesList",
