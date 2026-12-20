@@ -10,6 +10,7 @@ using Eolent.Kernel.Http;
 using Eolent.Kernel.Mail;
 using MailKit;
 using MailKit.Net.Imap;
+using MailKit.Search;
 using MailKit.Security;
 using MimeKit;
 
@@ -69,7 +70,8 @@ public sealed class ImapMailboxReader(OutgoingAddressGuard guard, TimeProvider t
         var mailFolder = await client.GetFolderAsync(folder, timeout.Token).ConfigureAwait(false);
         await mailFolder.OpenAsync(FolderAccess.ReadOnly, timeout.Token).ConfigureAwait(false);
         var validity = (long)mailFolder.UidValidity;
-        var end = (mailFolder.UidNext?.Id ?? 1) - 1L;
+        // UIDNEXT is optional in IMAP: without it the end of the folder is its highest UID, never an assumed 0 (which would read the whole folder on the first run).
+        var end = mailFolder.UidNext is { } next ? next.Id - 1L : (await mailFolder.SearchAsync(SearchQuery.All, timeout.Token).ConfigureAwait(false)).Select(static u => (long)u.Id).DefaultIfEmpty(0L).Max();
         MailboxRead result;
         if (knownUidValidity != validity || afterUid is null)
         {
