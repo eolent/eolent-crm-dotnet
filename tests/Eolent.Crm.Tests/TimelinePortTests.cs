@@ -29,6 +29,9 @@ public sealed class TimelinePortTests
     private static Task<(HttpResponseMessage Response, JsonElement Body)> AppendAsync(HttpClient client, Guid lead, string eventId, string title = "Ticket 42 opened", string? link = "/helpdesk/tickets/42", string recordId = "42")
         => PostAsync(client, "/test/crm/timeline/append", new { module = "helpdesk", kind = "lead", id = lead, recordId, eventId, entryKind = "ticket.created", title, link });
 
+    private static async Task<JsonElement[]> PersonTimelineAsync(HttpClient client, Guid person)
+        => JsonDocument.Parse(await client.GetStringAsync($"/test/crm/timeline?kind=person&id={person}&limit=50")).RootElement.EnumerateArray().ToArray();
+
     private static async Task<JsonElement[]> TimelineAsync(HttpClient client, Guid lead)
         => JsonDocument.Parse(await client.GetStringAsync($"/test/crm/timeline?kind=lead&id={lead}&limit=50")).RootElement.EnumerateArray().ToArray();
 
@@ -67,7 +70,7 @@ public sealed class TimelinePortTests
         await using var host = new CrmHost();
         var ann = host.Client(CrmHost.Ann);
         var lead = await LeadAsync(ann, "Eve Adams", "eve@example.test");
-        foreach (var link in new[] { "javascript:alert(1)", "//evil.example.com/x", "ftp://files.example.com/a", "tickets/42", new string('a', 501) })
+        foreach (var link in new[] { "javascript:alert(1)", "//evil.example.com/x", "/\\evil.example.com/x", "ftp://files.example.com/a", "tickets/42", new string('a', 501) })
         {
             Assert.Equal(HttpStatusCode.BadRequest, (await AppendAsync(ann, lead, "e1", link: link)).Response.StatusCode);
         }
@@ -97,6 +100,21 @@ public sealed class TimelinePortTests
         Assert.Contains(first, ids);
         Assert.Contains(later, ids);
         Assert.Equal(first, (await AppendAsync(ann, survivor, "created-1")).Body.GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    [Trait("requirement", "K1")]
+    public async Task Erasing_a_parties_person_removes_the_entries_on_that_person()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var person = await host.CreatePersonAsync("Eve", "Adams", "eve@example.test");
+        var (response, written) = await PostAsync(ann, "/test/crm/timeline/append", new { module = "helpdesk", kind = "person", id = person, recordId = "42", eventId = "created-1", entryKind = "ticket.created", title = "Ticket 42 opened", link = "/helpdesk/tickets/42" });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Single((await PersonTimelineAsync(ann, person)), static e => e.GetProperty("kind").GetString() == "module");
+        await host.ErasePartyAsync("person", person);
+        Assert.DoesNotContain((await PersonTimelineAsync(ann, person)), static e => e.GetProperty("kind").GetString() == "module");
+        Assert.True(written.GetProperty("id").GetGuid() != Guid.Empty);
     }
 
     [Fact]

@@ -251,7 +251,7 @@ public sealed class ActivityService(
         }
 
         // A relative path of the module's own screens or an http(s) address: never a script or another scheme.
-        if (link is not null && (link.Length > 500 || link.Any(char.IsControl) || !(link.StartsWith('/') && !link.StartsWith("//", StringComparison.Ordinal) || Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")))
+        if (link is not null && (link.Length > 500 || link.Any(char.IsControl) || !(link.StartsWith('/') && !(link.Length > 1 && link[1] is '/' or '\\') || Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")))
         {
             invalid.Add(ValidationItem.Invalid("link"));
         }
