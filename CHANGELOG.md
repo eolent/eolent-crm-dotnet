@@ -6,6 +6,7 @@ Every released version of the `Eolent.Crm*` packages, newest first. Nothing is r
 
 ### Added
 
+- The requester directory for other modules (PRD K1): `ICrmModuleClient.FindOrCreateContactByEmailAsync(email, displayName)` returns the contact for an address in the current tenant as a stable `CrmRecordRef` (a Parties `person`, else a `lead` of any status, an open one first), followed to the lead it was merged into or the person it became; with none it makes a lead. `ResolveContactAsync(contact)` gives the record a stored contact id stands for now. An erased contact, or an address that an erased contact left behind as a keyed hash, is refused with the new error `Crm.Contacts.Erased` (422); an address erasure left no trace of starts as a new contact. The tenant is the current tenant of the call, as for every other contract.
 - `Eolent.Crm.Contracts` is the package another module compiles against: it has no dependency on the module, the kernel or a database library, and a test keeps it so. Round-robin assignment (`ICrmModuleClient.NextAssigneeAsync`, pool `<module>:<name>`) and saved-reply rendering (`ICrmModuleClient.RenderTemplateAsync`, which refuses an erased or merged lead) are in it already.
 
 - The six report operations declare the shape of their `200` response (`ReportItems<…>`, `SalesReport`, `ActivityReport`, `StaleReport`, `FunnelReport`), so the description types them for the React screens.

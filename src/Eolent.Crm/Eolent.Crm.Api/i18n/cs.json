@@ -62,5 +62,7 @@
   "Crm.Profiles.Erased.Title": "Strana byla vymazána",
   "Crm.Profiles.Erased.Detail": "Profil a štítky vymazané strany se znovu nezapisují.",
   "Crm.Leads.Erased.Title": "Lead byl vymazán",
-  "Crm.Leads.Erased.Detail": "Vymazaný lead nelze sloučit."
+  "Crm.Leads.Erased.Detail": "Vymazaný lead nelze sloučit.",
+  "Crm.Contacts.Erased.Title": "Kontakt byl vymazán",
+  "Crm.Contacts.Erased.Detail": "Kontakt byl vymazán na žádost o ochranu údajů a nelze ho použít."
 }

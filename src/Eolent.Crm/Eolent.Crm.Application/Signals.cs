@@ -234,7 +234,7 @@ public sealed class SignalService(
 }
 
 /// <summary>What other modules use of the CRM (PRD K1): the operations of the Contracts over the module's own services.</summary>
-public sealed class CrmFacade(LeadService leads, SignalService signals, ActivityService activities, ProfileService profiles, RoundRobin roundRobin, EmailService email, ICallerAccessor callers, IPermissionChecker permissions) : ICrm
+public sealed class CrmFacade(LeadService leads, SignalService signals, ActivityService activities, ProfileService profiles, RoundRobin roundRobin, EmailService email, ContactDirectory contacts, ICallerAccessor callers, IPermissionChecker permissions) : ICrm
 {
     /// <inheritdoc />
     public ICrmModuleClient ForModule(string moduleName)
@@ -244,7 +244,7 @@ public sealed class CrmFacade(LeadService leads, SignalService signals, Activity
             throw new ArgumentException("A module name is lower-case letters, digits and hyphens, starting with a letter, and not one the CRM reserves.", nameof(moduleName));
         }
 
-        return new CrmModuleClient(moduleName, roundRobin, email, callers, permissions);
+        return new CrmModuleClient(moduleName, roundRobin, email, contacts, callers, permissions);
     }
 
     /// <inheritdoc />
@@ -305,7 +305,7 @@ public sealed class CrmFacade(LeadService leads, SignalService signals, Activity
 }
 
 /// <summary>The client of one module (PRD K1): its round-robin pools are named <c>&lt;module&gt;:&lt;name&gt;</c> and its template fields <c>&lt;module&gt;.&lt;field&gt;</c>.</summary>
-internal sealed class CrmModuleClient(string moduleName, RoundRobin roundRobin, EmailService email, ICallerAccessor callers, IPermissionChecker permissions) : ICrmModuleClient
+internal sealed class CrmModuleClient(string moduleName, RoundRobin roundRobin, EmailService email, ContactDirectory contacts, ICallerAccessor callers, IPermissionChecker permissions) : ICrmModuleClient
 {
     /// <inheritdoc />
     public string ModuleName => moduleName;
@@ -342,4 +342,11 @@ internal sealed class CrmModuleClient(string moduleName, RoundRobin roundRobin, 
         var (subject, body, language) = await email.RenderAsync(templateId, recipient.Kind, recipient.Id, fields, cancellationToken).ConfigureAwait(false);
         return new CrmRenderedTemplate(subject, body, language);
     }
+
+    /// <inheritdoc />
+    public Task<CrmRecordRef> FindOrCreateContactByEmailAsync(string email, string? displayName, CancellationToken cancellationToken)
+        => contacts.FindOrCreateByEmailAsync(email, displayName, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<CrmRecordRef> ResolveContactAsync(CrmRecordRef contact, CancellationToken cancellationToken) => contacts.ResolveAsync(contact, cancellationToken);
 }

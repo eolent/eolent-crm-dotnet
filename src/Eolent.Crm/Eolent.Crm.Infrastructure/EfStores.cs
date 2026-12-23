@@ -21,6 +21,10 @@ public sealed class EfLeadStore(EolentDbContext context) : ILeadStore
         => context.Set<Lead>().Where(l => l.OpenMarker == emailKey && (except == null || l.Id != except)).FirstOrDefaultAsync(cancellationToken);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Lead>> FindByEmailAsync(string emailKey, CancellationToken cancellationToken)
+        => await context.Set<Lead>().Where(l => l.EmailKey == emailKey).OrderByDescending(static l => l.UpdatedAt).ThenBy(static l => l.Id).Take(5).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyDictionary<string, Guid>> FindOpenByEmailKeysAsync(IReadOnlyCollection<string> emailKeys, CancellationToken cancellationToken)
     {
         var found = await context.Set<Lead>().AsNoTracking().Where(l => emailKeys.Contains(l.OpenMarker)).Select(static l => new { Key = l.OpenMarker, l.Id }).ToListAsync(cancellationToken).ConfigureAwait(false);

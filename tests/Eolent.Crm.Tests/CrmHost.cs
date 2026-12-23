@@ -211,6 +211,18 @@ public sealed class CrmHost : IAsyncDisposable
             var rendered = await crm.ForModule(body.GetProperty("module").GetString()!).RenderTemplateAsync(body.GetProperty("templateId").GetGuid(), new Eolent.Crm.Contracts.CrmRecordRef(body.GetProperty("kind").GetString()!, body.GetProperty("id").GetGuid()), fields, context.RequestAborted);
             return Results.Json(new { rendered.Subject, rendered.Body, rendered.Language });
         }).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped));
+        _app.MapPost("/test/crm/contact", async (HttpContext context, Eolent.Crm.Contracts.ICrm crm) =>
+        {
+            var body = await context.Request.ReadFromJsonAsync<JsonElement>();
+            var contact = await crm.ForModule(body.GetProperty("module").GetString()!).FindOrCreateContactByEmailAsync(body.GetProperty("email").GetString()!, body.TryGetProperty("displayName", out var name) ? name.GetString() : null, context.RequestAborted);
+            return Results.Json(new { contact.Kind, contact.Id });
+        }).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped));
+        _app.MapPost("/test/crm/contact/resolve", async (HttpContext context, Eolent.Crm.Contracts.ICrm crm) =>
+        {
+            var body = await context.Request.ReadFromJsonAsync<JsonElement>();
+            var contact = await crm.ForModule(body.GetProperty("module").GetString()!).ResolveContactAsync(new Eolent.Crm.Contracts.CrmRecordRef(body.GetProperty("kind").GetString()!, body.GetProperty("id").GetGuid()), context.RequestAborted);
+            return Results.Json(new { contact.Kind, contact.Id });
+        }).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped));
         _app.MapGet("/test/crm/profile", async (string kind, Guid id, Eolent.Crm.Contracts.ICrm crm, HttpContext context)
             => Results.Json(await crm.GetProfileAsync(kind, id, context.RequestAborted))).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped)).RequirePermission("Crm.Profiles.Read");
         _app.MapGet("/test/crm/timeline", async (string kind, Guid id, int limit, Eolent.Crm.Contracts.ICrm crm, HttpContext context)

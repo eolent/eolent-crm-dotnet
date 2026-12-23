@@ -39,6 +39,9 @@ public interface ILeadStore
     /// <summary>The open lead with this normalised address, or null (PRD L4).</summary>
     Task<Lead?> FindOpenByEmailAsync(string emailKey, Guid? except, CancellationToken cancellationToken);
 
+    /// <summary>The leads of any status with this normalised address (an erased lead has none), the one touched last first.</summary>
+    Task<IReadOnlyList<Lead>> FindByEmailAsync(string emailKey, CancellationToken cancellationToken);
+
     /// <summary>The open leads with these normalised addresses, by address, in one query (PRD L4).</summary>
     Task<IReadOnlyDictionary<string, Guid>> FindOpenByEmailKeysAsync(IReadOnlyCollection<string> emailKeys, CancellationToken cancellationToken);
 

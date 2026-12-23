@@ -89,4 +89,7 @@ public static class CrmErrors
 
     /// <summary>A lead was erased on a data-protection request and cannot be merged (422).</summary>
     public const string LeadErased = "Crm.Leads.Erased";
+
+    /// <summary>The contact (a lead or a person) was erased on a data-protection request, or the address belongs to one that was and is kept only as a keyed hash (422).</summary>
+    public const string ContactErased = "Crm.Contacts.Erased";
 }
