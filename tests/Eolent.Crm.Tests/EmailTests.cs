@@ -73,6 +73,21 @@ public sealed class EmailTests
 
     [Fact]
     [Trait("requirement", "E1")]
+    public async Task The_activity_of_a_logged_message_carries_the_id_of_the_message()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var template = (await PostAsync(ann, "/api/v1/crm/email-templates", new { name = "Hello", language = "en", subject = "Hi {{lead.name}}", body = "Dear {{lead.name}}" })).Body.GetProperty("id").GetGuid();
+        var lead = await LeadAsync(ann, "lena@example.test", "en");
+        var (_, sent) = await PostAsync(ann, "/api/v1/crm/emails", new { templateId = template, recipients = new[] { new { kind = "lead", id = lead } } });
+        var messageId = sent.GetProperty("items")[0].GetProperty("messageId").GetGuid();
+        var activityId = sent.GetProperty("items")[0].GetProperty("activityId").GetGuid();
+        var activity = await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/activities/" + activityId));
+        Assert.Equal(messageId, activity.GetProperty("emailMessageId").GetGuid());
+    }
+
+    [Fact]
+    [Trait("requirement", "E1")]
     [Trait("requirement", "E2")]
     public async Task A_missing_field_or_address_refuses_the_whole_request_and_nothing_is_queued()
     {

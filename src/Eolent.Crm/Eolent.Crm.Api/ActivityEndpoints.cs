@@ -21,7 +21,7 @@ public sealed record LinkResponse(string Kind, Guid? RecordId, string? Module, s
 /// <summary>An attendee as the API shows it.</summary>
 public sealed record AttendeeResponse(string Kind, Guid Id);
 
-/// <summary>An activity as the API shows it; a list leaves <c>links</c> and <c>attendees</c> out.</summary>
+/// <summary>An activity as the API shows it; a list leaves <c>links</c> and <c>attendees</c> out. <c>emailMessageId</c> is the logged message of an e-mail activity (read it with <c>crmEmailMessagesGet</c>).</summary>
 public sealed record ActivityResponse(
     Guid Id,
     string Kind,
@@ -40,7 +40,8 @@ public sealed record ActivityResponse(
     IReadOnlyList<AttendeeResponse>? Attendees,
     string Version,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    Guid? EmailMessageId = null);
 
 /// <summary>The envelope of a list of activities.</summary>
 public sealed record ActivityListResponse(IReadOnlyList<ActivityResponse> Items, string? NextCursor, int? TotalCount = null);
@@ -157,7 +158,7 @@ internal static class ActivityEndpoints
     private static ActivityResponse Show(Activity a, IReadOnlyList<ActivityLink>? links = null, IReadOnlyList<ActivityAttendee>? attendees = null)
         => new(a.Id, a.Kind, a.Subject, a.Body, a.OwnerId, a.At, a.OccurredAt, a.StartsAt, a.EndsAt, a.DueAt, a.Location, a.DoneAt, a.DoneBy,
             links?.Select(static l => new LinkResponse(l.RecordKind, l.RecordId, l.Module, l.EntityType, l.EntityId)).ToList(),
-            attendees?.Select(static x => new AttendeeResponse(x.AttendeeKind, x.AttendeeId)).ToList(), a.Version, a.CreatedAt, a.UpdatedAt);
+            attendees?.Select(static x => new AttendeeResponse(x.AttendeeKind, x.AttendeeId)).ToList(), a.Version, a.CreatedAt, a.UpdatedAt, a.EmailMessageId);
 
     private static ActivityResponse Show(ActivityView v) => Show(v.Activity, v.Links, v.Attendees);
 

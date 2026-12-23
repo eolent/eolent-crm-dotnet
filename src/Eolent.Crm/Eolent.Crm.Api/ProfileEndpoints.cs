@@ -86,6 +86,7 @@ internal static class ProfileEndpoints
         endpoints.MapDelete("/api/v1/crm/tags/{recordKind}/{recordId}", (Func<string, string, HttpContext, TagService, Task<IResult>>)RemoveTagAsync)
             .RequirePermission("Crm.Profiles.Update")
             .EolentOperation(Module, "crmTagsRemove", Tenancy.TenantScoped, "Tag", "Remove the tag named by the label query parameter; one the record does not have changes nothing.")
+            .WithQueryParameter("label", "string", "The tag to remove.", required: true)
             .Produces<TagsResponse>(StatusCodes.Status200OK);
     }
 
