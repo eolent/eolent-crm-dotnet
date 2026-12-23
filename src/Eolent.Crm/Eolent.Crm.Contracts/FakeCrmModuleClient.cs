@@ -66,7 +66,7 @@ public sealed class FakeCrmModuleClient(string moduleName) : ICrmModuleClient
     {
         ArgumentNullException.ThrowIfNull(contact);
         _erased.Add(contact);
-        _entries.RemoveAll(e => e.Contact == contact);
+        _entries.RemoveAll(e => Follow(e.Contact) == contact);
         foreach (var email in _contactsByEmail.Where(p => p.Value == contact).Select(static p => p.Key).ToList())
         {
             _contactsByEmail.Remove(email);
