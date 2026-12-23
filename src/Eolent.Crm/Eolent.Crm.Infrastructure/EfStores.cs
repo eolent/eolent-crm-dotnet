@@ -332,6 +332,10 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
     }
 
     /// <inheritdoc />
+    public Task<Activity?> FindBySourceKeyAsync(string sourceKey, CancellationToken cancellationToken)
+        => context.Set<Activity>().Where(a => a.SourceKey == sourceKey).FirstOrDefaultAsync(cancellationToken);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, bool includeSignals, CancellationToken cancellationToken)
     {
         var items = new List<TimelineItem>();
@@ -345,7 +349,7 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
 
         foreach (var a in await activities.OrderByDescending(static a => a.At).ThenByDescending(static a => a.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false))
         {
-            items.Add(new TimelineItem("activity", a.Id, a.At, a.Kind, a.Subject, null, null, null, a.CreatedBy));
+            items.Add(new TimelineItem("activity", a.Id, a.At, a.Kind, a.Subject, null, null, null, a.CreatedBy) { Module = a.SourceModule, SourceKind = a.SourceKind, Link = a.Link });
         }
 
         var parts = recordKey.Split(':', 2);
@@ -430,7 +434,8 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
 
     private IQueryable<Activity> Filter(ActivityFilter filter)
     {
-        var items = context.Set<Activity>().AsQueryable();
+        // A module's entry belongs to a timeline only; the lists of activities never show it.
+        var items = context.Set<Activity>().Where(static a => a.Kind != ActivityKinds.Module);
         if (filter.Kind is { } kind)
         {
             items = items.Where(a => a.Kind == kind);
@@ -838,6 +843,10 @@ public sealed class EfErasureStore(EolentDbContext context) : IErasureStore
         var only = ids.Except(shared).ToList();
         return await context.Set<Activity>().Where(a => only.Contains(a.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ActivityLink>> GetLinksOfActivityAsync(Guid activityId, CancellationToken cancellationToken)
+        => await context.Set<ActivityLink>().Where(l => l.ActivityId == activityId).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<Activity>> GetActivitiesOfMessagesAsync(IReadOnlyCollection<Guid> messageIds, CancellationToken cancellationToken)

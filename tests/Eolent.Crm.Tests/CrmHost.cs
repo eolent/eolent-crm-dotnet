@@ -223,6 +223,14 @@ public sealed class CrmHost : IAsyncDisposable
             var contact = await crm.ForModule(body.GetProperty("module").GetString()!).ResolveContactAsync(new Eolent.Crm.Contracts.CrmRecordRef(body.GetProperty("kind").GetString()!, body.GetProperty("id").GetGuid()), context.RequestAborted);
             return Results.Json(new { contact.Kind, contact.Id });
         }).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped));
+        _app.MapPost("/test/crm/timeline/append", async (HttpContext context, Eolent.Crm.Contracts.ICrm crm) =>
+        {
+            var body = await context.Request.ReadFromJsonAsync<JsonElement>();
+            string? Text(string name) => body.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            var entry = new Eolent.Crm.Contracts.CrmTimelineAppend(Text("recordId")!, Text("eventId")!, Text("entryKind")!, Text("title")!, Text("link"), body.TryGetProperty("occurredAt", out var at) ? at.GetDateTimeOffset() : null);
+            var id = await crm.ForModule(Text("module")!).AppendTimelineEntryAsync(new Eolent.Crm.Contracts.CrmRecordRef(Text("kind")!, body.GetProperty("id").GetGuid()), entry, context.RequestAborted);
+            return Results.Json(new { id });
+        }).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped));
         _app.MapGet("/test/crm/profile", async (string kind, Guid id, Eolent.Crm.Contracts.ICrm crm, HttpContext context)
             => Results.Json(await crm.GetProfileAsync(kind, id, context.RequestAborted))).WithMetadata(new EolentTenancyAttribute(Eolent.Kernel.Manifests.Tenancy.TenantScoped)).RequirePermission("Crm.Profiles.Read");
         _app.MapGet("/test/crm/timeline", async (string kind, Guid id, int limit, Eolent.Crm.Contracts.ICrm crm, HttpContext context)

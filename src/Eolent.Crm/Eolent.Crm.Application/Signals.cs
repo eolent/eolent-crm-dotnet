@@ -244,7 +244,7 @@ public sealed class CrmFacade(LeadService leads, SignalService signals, Activity
             throw new ArgumentException("A module name is lower-case letters, digits and hyphens, starting with a letter, and not one the CRM reserves.", nameof(moduleName));
         }
 
-        return new CrmModuleClient(moduleName, roundRobin, email, contacts, callers, permissions);
+        return new CrmModuleClient(moduleName, roundRobin, email, contacts, activities, callers, permissions);
     }
 
     /// <inheritdoc />
@@ -291,7 +291,7 @@ public sealed class CrmFacade(LeadService leads, SignalService signals, Activity
         }
 
         var page = await activities.TimelineAsync(RecordKinds.Key(record.Kind, record.Id, null, null, null), limit, null, cancellationToken, access.Signals).ConfigureAwait(false);
-        return [.. page.Items.Select(i => new CrmTimelineEntry(i.Type, i.Id, i.At, i.Kind, i.Kind == ActivityKinds.Email && !access.Mail ? null : i.Subject))];
+        return [.. page.Items.Select(i => new CrmTimelineEntry(i.Type, i.Id, i.At, i.Kind, i.Kind == ActivityKinds.Email && !access.Mail ? null : i.Subject, i.Module, i.SourceKind, i.Link))];
     }
 
     private static void CheckRecord(CrmRecordRef record)
@@ -305,7 +305,7 @@ public sealed class CrmFacade(LeadService leads, SignalService signals, Activity
 }
 
 /// <summary>The client of one module (PRD K1): its round-robin pools are named <c>&lt;module&gt;:&lt;name&gt;</c> and its template fields <c>&lt;module&gt;.&lt;field&gt;</c>.</summary>
-internal sealed class CrmModuleClient(string moduleName, RoundRobin roundRobin, EmailService email, ContactDirectory contacts, ICallerAccessor callers, IPermissionChecker permissions) : ICrmModuleClient
+internal sealed class CrmModuleClient(string moduleName, RoundRobin roundRobin, EmailService email, ContactDirectory contacts, ActivityService activities, ICallerAccessor callers, IPermissionChecker permissions) : ICrmModuleClient
 {
     /// <inheritdoc />
     public string ModuleName => moduleName;
@@ -349,4 +349,8 @@ internal sealed class CrmModuleClient(string moduleName, RoundRobin roundRobin, 
 
     /// <inheritdoc />
     public Task<CrmRecordRef> ResolveContactAsync(CrmRecordRef contact, CancellationToken cancellationToken) => contacts.ResolveAsync(contact, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<Guid> AppendTimelineEntryAsync(CrmRecordRef contact, CrmTimelineAppend entry, CancellationToken cancellationToken)
+        => await activities.AppendModuleEntryAsync(moduleName, await contacts.ResolveAsync(contact, cancellationToken).ConfigureAwait(false), entry, cancellationToken).ConfigureAwait(false);
 }

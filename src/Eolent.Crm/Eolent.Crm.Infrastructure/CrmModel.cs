@@ -253,6 +253,12 @@ public sealed class CrmModel : IModuleModel
             e.Property(static x => x.SearchKey).HasMaxLength(255);
             e.Property(static x => x.Body).HasMaxLength(10_000);
             e.Property(static x => x.Location).HasMaxLength(255);
+            e.Property(static x => x.SourceModule).HasMaxLength(40);
+            e.Property(static x => x.SourceKind).HasMaxLength(100);
+            e.Property(static x => x.SourceKey).HasMaxLength(400);
+            e.Property(static x => x.Link).HasMaxLength(500);
+            // A repeat of a module's entry (module, record, event) is the same entry: unique where the key is set (the SQL Server provider filters out the nulls of a unique index on its own; PostgreSQL treats nulls as distinct).
+            e.HasIndex(static x => new { x.TenantId, x.SourceKey }).IsUnique();
             e.HasIndex(static x => new { x.TenantId, x.OwnerId, x.DoneAt, x.DueAt });
             e.HasIndex(static x => new { x.TenantId, x.At });
             e.HasIndex(static x => new { x.TenantId, x.Kind, x.DoneAt, x.ReminderSentAt });

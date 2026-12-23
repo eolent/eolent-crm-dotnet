@@ -39,7 +39,10 @@ public sealed record CrmRecordRef(string Kind, Guid Id);
 /// <param name="At">When it happened.</param>
 /// <param name="Kind">For an activity its kind, for a signal its kind.</param>
 /// <param name="Subject">For an activity its subject.</param>
-public sealed record CrmTimelineEntry(string Type, Guid Id, DateTimeOffset At, string? Kind, string? Subject);
+/// <param name="Module">For an entry another module wrote (<c>Kind</c> is <c>module</c>) the module.</param>
+/// <param name="SourceKind">For such an entry the module's own kind of event.</param>
+/// <param name="Link">For such an entry the link to the module's record.</param>
+public sealed record CrmTimelineEntry(string Type, Guid Id, DateTimeOffset At, string? Kind, string? Subject, string? Module = null, string? SourceKind = null, string? Link = null);
 
 /// <summary>The CRM's facts about a Parties person or company (PRD K1, P1): the empty defaults when it has none.</summary>
 /// <param name="PartyKind"><c>person</c> or <c>company</c>.</param>
@@ -55,6 +58,15 @@ public sealed record CrmProfileInfo(string PartyKind, Guid PartyId, Guid? OwnerI
 /// <param name="Body">The body with every field filled in.</param>
 /// <param name="Language">The language of the template that was used: the recipient's, then the tenant's default, then the one named.</param>
 public sealed record CrmRenderedTemplate(string Subject, string Body, string Language);
+
+/// <summary>An entry a module writes on the timeline of a contact (PRD K1, M4).</summary>
+/// <param name="RecordId">The module's own id of the record the entry is about, for example a ticket id (at most 128 characters, no colon).</param>
+/// <param name="EventId">The module's own id of the event, unique within the record (at most 128 characters, no colon): a repeat of the same module, record and event is the same entry.</param>
+/// <param name="Kind">The module's own kind of event, for example <c>ticket.created</c> (at most 100 characters).</param>
+/// <param name="Title">The line the timeline shows (at most 255 characters); keep personal data out of it.</param>
+/// <param name="Link">A link to the module's record: a relative path starting with a single <c>/</c> or an http(s) address; null for none.</param>
+/// <param name="OccurredAt">When it happened; now when empty.</param>
+public sealed record CrmTimelineAppend(string RecordId, string EventId, string Kind, string Title, string? Link = null, DateTimeOffset? OccurredAt = null);
 
 /// <summary>
 /// What a module uses of the CRM under its own name (PRD K1): <see cref="ICrm.ForModule"/> gives it. Modules of one application are trusted code (ADR 0009); the name keeps their pools and fields
@@ -87,6 +99,13 @@ public interface ICrmModuleClient
 
     /// <summary>The record a contact id you stored stands for now: the contact itself, the lead it was merged into or the person it became. Unknown is not found (404), erased is <c>Crm.Contacts.Erased</c> (422), a kind other than <c>lead</c> or <c>person</c> is a validation error.</summary>
     Task<CrmRecordRef> ResolveContactAsync(CrmRecordRef contact, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Writes an entry of this module on the timeline of <paramref name="contact"/> (a <c>lead</c> or <c>person</c>, followed to the lead it was merged into or the person it became) and returns its id. It is
+    /// idempotent per this module, <see cref="CrmTimelineAppend.RecordId"/> and <see cref="CrmTimelineAppend.EventId"/>: a repeat writes nothing and returns the first entry's id. A merge moves the entry with
+    /// the contact's other history and erasing the contact removes it, so <see cref="ICrm.GetTimelineAsync"/> never shows the entries of an erased contact. An erased contact is refused (<c>Crm.Contacts.Erased</c>, 422).
+    /// </summary>
+    Task<Guid> AppendTimelineEntryAsync(CrmRecordRef contact, CrmTimelineAppend entry, CancellationToken cancellationToken);
 }
 
 /// <summary>

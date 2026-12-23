@@ -80,6 +80,15 @@ public sealed record ActivityView(Activity Activity, IReadOnlyList<ActivityLink>
 /// <param name="By">Who did it, if known.</param>
 public sealed record TimelineItem(string Type, Guid Id, DateTimeOffset At, string? Kind, string? Subject, string? From, string? To, string? Reason, Guid? By)
 {
+    /// <summary>For an entry another module wrote (kind <c>module</c>) the module.</summary>
+    public string? Module { get; init; }
+
+    /// <summary>For such an entry the module's own kind of event.</summary>
+    public string? SourceKind { get; init; }
+
+    /// <summary>For such an entry the link to the module's record.</summary>
+    public string? Link { get; init; }
+
     /// <summary>The source of the item, for the order of items of one time.</summary>
     public int Rank => Type switch { "activity" => 0, "leadStatus" => 1, "opportunityStage" => 2, _ => 3 };
 }
@@ -118,6 +127,9 @@ public interface IActivityStore
     /// The next step of each record (PRD A4): the earliest open task not yet due, or the earliest meeting that has not started, linked to the record. Records without one are not in the result.
     /// </summary>
     Task<IReadOnlyDictionary<string, DateTimeOffset>> GetNextStepsAsync(IReadOnlyCollection<string> recordKeys, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>The entry of a module with this key (module, record id, event id), or null.</summary>
+    Task<Activity?> FindBySourceKeyAsync(string sourceKey, CancellationToken cancellationToken);
 
     /// <summary>Timeline items of one record before a position, newest first, at most <paramref name="limit"/>.</summary>
     Task<IReadOnlyList<TimelineItem>> GetTimelineAsync(string recordKey, ActivityPosition? before, int limit, bool includeSignals, CancellationToken cancellationToken);
@@ -200,6 +212,87 @@ public sealed class ActivityService(
             outbox.Publish(CrmEvents.ActivityCreated, new ActivityEventData(activity.Id), activity.Id.ToString());
             await unit.CommitAsync(token).ConfigureAwait(false);
             return await ViewAsync(activity, token).ConfigureAwait(false);
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes an entry of another module on the timeline of a contact (PRD K1, M4): an activity of kind <c>module</c> linked to the contact only, so that a merge moves it, a conversion carries it and the erasure of
+    /// the contact removes it. A repeat of the same module, record and event writes nothing and returns the id of the first entry, whatever contact it is on now.
+    /// </summary>
+    public Task<Guid> AppendModuleEntryAsync(string moduleName, CrmRecordRef contact, CrmTimelineAppend entry, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(moduleName);
+        ArgumentNullException.ThrowIfNull(contact);
+        ArgumentNullException.ThrowIfNull(entry);
+        var recordId = CrmText.Clean(entry.RecordId);
+        var eventId = CrmText.Clean(entry.EventId);
+        var kind = CrmText.Clean(entry.Kind);
+        var title = CrmText.Clean(entry.Title);
+        var link = CrmText.Clean(entry.Link);
+        var invalid = new List<ValidationItem>();
+        if (recordId is null || recordId.Length > 128 || recordId.Any(char.IsControl) || recordId.Contains(':', StringComparison.Ordinal))
+        {
+            invalid.Add(ValidationItem.Invalid("recordId"));
+        }
+
+        if (eventId is null || eventId.Length > 128 || eventId.Any(char.IsControl) || eventId.Contains(':', StringComparison.Ordinal))
+        {
+            invalid.Add(ValidationItem.Invalid("eventId"));
+        }
+
+        if (kind is null || kind.Length > 100 || kind.Any(char.IsControl))
+        {
+            invalid.Add(ValidationItem.Invalid("kind"));
+        }
+
+        if (title is null || title.Length > 255 || title.Any(char.IsControl))
+        {
+            invalid.Add(ValidationItem.Invalid("title"));
+        }
+
+        // A relative path of the module's own screens or an http(s) address: never a script or another scheme.
+        if (link is not null && (link.Length > 500 || link.Any(char.IsControl) || !(link.StartsWith('/') && !link.StartsWith("//", StringComparison.Ordinal) || Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")))
+        {
+            invalid.Add(ValidationItem.Invalid("link"));
+        }
+
+        if (invalid.Count > 0)
+        {
+            throw new EolentValidationException(invalid);
+        }
+
+        var sourceKey = moduleName + ":" + recordId + ":" + eventId;
+        return CrmTransactions.RunAsync(unit, async token =>
+        {
+            if (await store.FindBySourceKeyAsync(sourceKey, token).ConfigureAwait(false) is { } first)
+            {
+                return first.Id;
+            }
+
+            var links = await CheckLinksAsync([new LinkInput(contact.Kind, contact.Id)], token).ConfigureAwait(false);
+            var now = time.GetUtcNow();
+            var at = entry.OccurredAt ?? now;
+            var activity = new Activity
+            {
+                Id = ids.NewId(),
+                Kind = ActivityKinds.Module,
+                Subject = title!,
+                SearchKey = title!.ToLowerInvariant(),
+                At = at,
+                OccurredAt = at,
+                SourceModule = moduleName,
+                SourceKind = kind,
+                SourceKey = sourceKey,
+                Link = link,
+                CreatedBy = callers.Current?.Id,
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+            store.Add(activity);
+            AddLinks(activity.Id, links);
+            audit.RecordAction(Module, Entity, activity.Id.ToString(), "create");
+            await unit.CommitAsync(token).ConfigureAwait(false);
+            return activity.Id;
         }, cancellationToken);
     }
 

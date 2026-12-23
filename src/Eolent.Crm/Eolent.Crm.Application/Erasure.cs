@@ -53,6 +53,9 @@ public interface IErasureStore
     /// <summary>The activities linked to the record and to nothing else, tracked.</summary>
     Task<IReadOnlyList<Activity>> GetActivitiesOnlyLinkedToAsync(string recordKind, Guid recordId, CancellationToken cancellationToken);
 
+    /// <summary>The links of one activity, tracked.</summary>
+    Task<IReadOnlyList<ActivityLink>> GetLinksOfActivityAsync(Guid activityId, CancellationToken cancellationToken);
+
     /// <summary>The activities that log these messages, tracked.</summary>
     Task<IReadOnlyList<Activity>> GetActivitiesOfMessagesAsync(IReadOnlyCollection<Guid> messageIds, CancellationToken cancellationToken);
 
@@ -277,6 +280,18 @@ public sealed class ErasureService(
     {
         foreach (var activity in await store.GetActivitiesOnlyLinkedToAsync(kind, id, cancellationToken).ConfigureAwait(false))
         {
+            if (activity.Kind == ActivityKinds.Module)
+            {
+                // Another module's line about this contact is gone with the contact: its title is the module's own text and may name the person.
+                foreach (var link in await store.GetLinksOfActivityAsync(activity.Id, cancellationToken).ConfigureAwait(false))
+                {
+                    store.Remove(link);
+                }
+
+                store.Remove(activity);
+                continue;
+            }
+
             activity.Body = null;
         }
     }
