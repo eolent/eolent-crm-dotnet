@@ -85,7 +85,8 @@ public sealed class ContactDirectory(ILeadStore leads, LeadService leadService, 
 
     private async Task<CrmRecordRef?> FindAsync(string key, CancellationToken cancellationToken)
     {
-        foreach (var person in await people.SearchAsync(key, 5, false, cancellationToken).ConfigureAwait(false))
+        // The search is by name or address and not exact: ask for as many as it gives, so that the one with exactly this address is not cut off by others that merely contain it.
+        foreach (var person in await people.SearchAsync(key, IPersonLookup.MaxItems, true, cancellationToken).ConfigureAwait(false))
         {
             if (!person.IsErased && string.Equals(person.Email, key, StringComparison.OrdinalIgnoreCase))
             {
