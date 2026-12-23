@@ -431,4 +431,34 @@ public sealed class ContractsTests
         Assert.Empty(outside);
         Assert.Equal("Crm.Leads.Erased", Eolent.Crm.Contracts.CrmErrors.LeadErased);
     }
+
+    [Fact]
+    [Trait("requirement", "K1")]
+    public async Task The_fake_client_of_the_package_keeps_the_rules_a_module_relies_on()
+    {
+        var fake = new Eolent.Crm.Contracts.FakeCrmModuleClient("helpdesk");
+        var a = Guid.CreateVersion7();
+        var b = Guid.CreateVersion7();
+        var first = await fake.NextAssigneeAsync("support", [a, b], default);
+        var second = await fake.NextAssigneeAsync("support", [a, b], default);
+        Assert.NotEqual(first, second);
+        Assert.Null(await fake.NextAssigneeAsync("support", [], default));
+
+        var eve = await fake.FindOrCreateContactByEmailAsync(" Eve@Example.test ", "Eve", default);
+        Assert.Equal(eve, await fake.FindOrCreateContactByEmailAsync("eve@example.test", null, default));
+        var entry = new Eolent.Crm.Contracts.CrmTimelineAppend("42", "created", "ticket.created", "Ticket 42 opened", "/tickets/42");
+        var id = await fake.AppendTimelineEntryAsync(eve, entry, default);
+        Assert.Equal(id, await fake.AppendTimelineEntryAsync(eve, entry with { Title = "Other" }, default));
+        Assert.Single(fake.TimelineOf(eve));
+
+        var survivor = fake.AddContact("survivor@example.test");
+        fake.Merge(eve, survivor);
+        Assert.Equal(survivor, await fake.ResolveContactAsync(eve, default));
+        Assert.Single(fake.TimelineOf(survivor));
+
+        fake.Erase(survivor);
+        Assert.Empty(fake.TimelineOf(survivor));
+        Assert.Equal(Eolent.Crm.Contracts.CrmErrors.ContactErased, (await Assert.ThrowsAsync<Eolent.Crm.Contracts.FakeCrmException>(() => fake.ResolveContactAsync(eve, default))).Code);
+        Assert.Equal("Eolent.Validation", (await Assert.ThrowsAsync<Eolent.Crm.Contracts.FakeCrmException>(() => fake.AppendTimelineEntryAsync(eve, entry with { Link = "javascript:x" }, default))).Code);
+    }
 }

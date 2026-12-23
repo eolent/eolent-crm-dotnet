@@ -23,6 +23,9 @@ public static class ActivityKinds
     /// <summary>A logged e-mail (created by the mail steps, never by hand).</summary>
     public const string Email = "email";
 
+    /// <summary>An entry another module wrote on a record's timeline (never created by hand and never listed among the activities).</summary>
+    public const string Module = "module";
+
     /// <summary>The kinds a user creates.</summary>
     public static readonly string[] Manual = [Call, Meeting, Task, Note];
 }
@@ -100,6 +103,18 @@ public sealed class Activity : ITenantScoped, IVersioned
 
     /// <summary>Who marked it done.</summary>
     public Guid? DoneBy { get; set; }
+
+    /// <summary>For a <c>module</c> entry the module that wrote it (its name under <c>ICrm.ForModule</c>).</summary>
+    public string? SourceModule { get; set; }
+
+    /// <summary>For a <c>module</c> entry the module's own kind of event, for example <c>ticket.created</c>.</summary>
+    public string? SourceKind { get; set; }
+
+    /// <summary>For a <c>module</c> entry the key that makes a repeat the same entry: module, the module's record id and event id. Null for every other activity.</summary>
+    public string? SourceKey { get; set; }
+
+    /// <summary>For a <c>module</c> entry a link to the module's record, a relative path or an http(s) address.</summary>
+    public string? Link { get; set; }
 
     /// <summary>For an <c>email</c> activity the logged message (PRD E1).</summary>
     public Guid? EmailMessageId { get; set; }

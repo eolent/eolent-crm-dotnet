@@ -56,7 +56,7 @@ public sealed record SetLinksBody(IReadOnlyList<LinkInput>? Links);
 public sealed record SetDoneBody(bool? Done);
 
 /// <summary>One item of a timeline as the API shows it.</summary>
-public sealed record TimelineItemResponse(string Type, Guid Id, DateTimeOffset At, string? Kind, string? Subject, string? From, string? To, string? Reason, Guid? By);
+public sealed record TimelineItemResponse(string Type, Guid Id, DateTimeOffset At, string? Kind, string? Subject, string? From, string? To, string? Reason, Guid? By, string? Module = null, string? SourceKind = null, string? Link = null);
 
 /// <summary>A page of a timeline.</summary>
 public sealed record TimelineResponse(IReadOnlyList<TimelineItemResponse> Items, string? NextCursor);
@@ -285,6 +285,6 @@ internal static class ActivityEndpoints
         var access = await TimelineAccess.ForAsync(callers, permissions, context.RequestAborted).ConfigureAwait(false);
         var page = await service.TimelineAsync(record, request.Limit, after, context.RequestAborted, access.Signals).ConfigureAwait(false);
         string? next = page.HasMore ? codec.Encode(TimelineCursor, request, [MergePatch.Stamp(page.Items[^1].At), page.Items[^1].Id.ToString(), page.Items[^1].Rank.ToString(CultureInfo.InvariantCulture)]) : null;
-        return Results.Json(new TimelineResponse([.. page.Items.Select(i => new TimelineItemResponse(i.Type, i.Id, i.At, i.Kind, i.Kind == ActivityKinds.Email && !access.Mail ? null : i.Subject, i.From, i.To, i.Reason, i.By))], next));
+        return Results.Json(new TimelineResponse([.. page.Items.Select(i => new TimelineItemResponse(i.Type, i.Id, i.At, i.Kind, i.Kind == ActivityKinds.Email && !access.Mail ? null : i.Subject, i.From, i.To, i.Reason, i.By, i.Module, i.SourceKind, i.Link))], next));
     }
 }

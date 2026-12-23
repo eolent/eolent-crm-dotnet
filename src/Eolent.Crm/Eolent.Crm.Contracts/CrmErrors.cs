@@ -57,6 +57,9 @@ public static class CrmErrors
     /// <summary>A logged e-mail is not changed or deleted by hand (PRD A6): 409.</summary>
     public const string EmailLocked = "Crm.Activities.EmailLocked";
 
+    /// <summary>A timeline entry another module wrote is changed only by that module, and goes with its contact (PRD K1, M4): 409.</summary>
+    public const string ModuleEntryLocked = "Crm.Activities.ModuleEntryLocked";
+
     /// <summary>Deleting this activity needs the permission, or being the owner of a task or note (PRD A6): 403.</summary>
     public const string DeleteForbidden = "Crm.Activities.DeleteForbidden";
 

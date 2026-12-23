@@ -815,6 +815,11 @@
       "description": "A logged e-mail is not changed or deleted by hand."
     },
     {
+      "code": "Crm.Activities.ModuleEntryLocked",
+      "status": 409,
+      "description": "A timeline entry another module wrote is not changed, re-linked or deleted by hand."
+    },
+    {
       "code": "Crm.Activities.DeleteForbidden",
       "status": 403,
       "description": "Deleting this activity needs the permission, or being the owner of a task or note."

@@ -53,6 +53,9 @@ public interface IErasureStore
     /// <summary>The activities linked to the record and to nothing else, tracked.</summary>
     Task<IReadOnlyList<Activity>> GetActivitiesOnlyLinkedToAsync(string recordKind, Guid recordId, CancellationToken cancellationToken);
 
+    /// <summary>The links of one activity, tracked.</summary>
+    Task<IReadOnlyList<ActivityLink>> GetLinksOfActivityAsync(Guid activityId, CancellationToken cancellationToken);
+
     /// <summary>The activities that log these messages, tracked.</summary>
     Task<IReadOnlyList<Activity>> GetActivitiesOfMessagesAsync(IReadOnlyCollection<Guid> messageIds, CancellationToken cancellationToken);
 
@@ -209,6 +212,8 @@ public sealed class ErasureService(
             // Logged mail names a lead or a person, never a company, so there is nothing of a company to remove from it.
             changed |= await ClearMailAsync(partyKind, partyId, null, cancellationToken).ConfigureAwait(false);
         }
+
+        changed |= await RemoveModuleEntriesAsync(partyKind, partyId, cancellationToken).ConfigureAwait(false);
         if (changed)
         {
             audit.RecordAction(Module, "Signal", partyId.ToString(), "erase-party");
@@ -277,8 +282,37 @@ public sealed class ErasureService(
     {
         foreach (var activity in await store.GetActivitiesOnlyLinkedToAsync(kind, id, cancellationToken).ConfigureAwait(false))
         {
+            if (activity.Kind == ActivityKinds.Module)
+            {
+                await RemoveModuleEntryAsync(activity, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
             activity.Body = null;
         }
+    }
+
+    // Another module's line about a contact is gone with the contact: its title is the module's own text and may name the person.
+    private async Task RemoveModuleEntryAsync(Activity activity, CancellationToken cancellationToken)
+    {
+        foreach (var link in await store.GetLinksOfActivityAsync(activity.Id, cancellationToken).ConfigureAwait(false))
+        {
+            store.Remove(link);
+        }
+
+        store.Remove(activity);
+    }
+
+    private async Task<bool> RemoveModuleEntriesAsync(string kind, Guid id, CancellationToken cancellationToken)
+    {
+        var removed = false;
+        foreach (var activity in (await store.GetActivitiesOnlyLinkedToAsync(kind, id, cancellationToken).ConfigureAwait(false)).Where(static a => a.Kind == ActivityKinds.Module))
+        {
+            await RemoveModuleEntryAsync(activity, cancellationToken).ConfigureAwait(false);
+            removed = true;
+        }
+
+        return removed;
     }
 
     // Removes the participant rows of the record (and of the address), then clears subject, stored body and attachment names of every message that has no participant left (D4).
