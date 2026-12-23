@@ -490,6 +490,11 @@ public sealed class ActivityService(
         {
             throw EolentException.Of(CrmErrors.EmailLocked, 409);
         }
+
+        if (activity.Kind == ActivityKinds.Module)
+        {
+            throw EolentException.Of(CrmErrors.ModuleEntryLocked, 409);
+        }
     }
 
     // Sets the text and the times of an activity by its kind and checks them (PRD A1): a task has a due time, a meeting a start and an end after it, a call or note the time it happened (now when not sent).

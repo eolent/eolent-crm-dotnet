@@ -33,6 +33,8 @@
   "Crm.Activities.NotATask.Detail": "Jako hotový lze označit jen úkol.",
   "Crm.Activities.EmailLocked.Title": "E-mail se uchovává",
   "Crm.Activities.EmailLocked.Detail": "Zalogovaný e-mail se ručně nemění ani nemaže.",
+  "Crm.Activities.ModuleEntryLocked.Title": "Záznam patří modulu",
+  "Crm.Activities.ModuleEntryLocked.Detail": "Záznam na časové ose, který zapsal jiný modul, se ručně nemění, nepřepojuje ani nemaže.",
   "Crm.Activities.DeleteForbidden.Title": "Smazání není povoleno",
   "Crm.Activities.DeleteForbidden.Detail": "Smazání vyžaduje oprávnění, nebo být vlastníkem úkolu či poznámky.",
   "Crm.Activities.RecordInvalid.Title": "Záznam neexistuje",

@@ -33,6 +33,8 @@
   "Crm.Activities.NotATask.Detail": "Only a task can be marked done.",
   "Crm.Activities.EmailLocked.Title": "The e-mail is kept",
   "Crm.Activities.EmailLocked.Detail": "A logged e-mail is not changed or deleted by hand.",
+  "Crm.Activities.ModuleEntryLocked.Title": "The entry belongs to a module",
+  "Crm.Activities.ModuleEntryLocked.Detail": "A timeline entry another module wrote is not changed, re-linked or deleted by hand.",
   "Crm.Activities.DeleteForbidden.Title": "Deleting is not allowed",
   "Crm.Activities.DeleteForbidden.Detail": "Deleting needs the permission, or being the owner of a task or note.",
   "Crm.Activities.RecordInvalid.Title": "The record does not exist",

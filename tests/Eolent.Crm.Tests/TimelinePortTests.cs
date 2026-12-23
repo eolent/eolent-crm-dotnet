@@ -65,6 +65,28 @@ public sealed class TimelinePortTests
 
     [Fact]
     [Trait("requirement", "K1")]
+    public async Task An_entry_of_a_module_cannot_be_changed_re_linked_or_deleted_by_hand()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        var lead = await LeadAsync(ann, "Eve Adams", "eve@example.test");
+        var id = (await AppendAsync(ann, lead, "created-1")).Body.GetProperty("id").GetGuid();
+        var url = "/api/v1/crm/activities/" + id;
+        var version = "\"" + (await CrmHost.ReadAsync(await ann.GetAsync(url))).GetProperty("version").GetString() + "\"";
+        using var patch = new HttpRequestMessage(HttpMethod.Patch, url) { Content = new StringContent("{\"subject\":\"Changed\"}", System.Text.Encoding.UTF8, "application/merge-patch+json") };
+        patch.Headers.TryAddWithoutValidation("If-Match", version);
+        Assert.Equal(HttpStatusCode.Conflict, (await ann.SendAsync(patch)).StatusCode);
+        using var links = new HttpRequestMessage(HttpMethod.Put, url + "/links") { Content = CrmHost.Json(new { links = Array.Empty<object>() }) };
+        links.Headers.TryAddWithoutValidation("If-Match", version);
+        Assert.Equal(HttpStatusCode.Conflict, (await ann.SendAsync(links)).StatusCode);
+        using var delete = new HttpRequestMessage(HttpMethod.Delete, url);
+        delete.Headers.TryAddWithoutValidation("If-Match", version);
+        Assert.Equal(HttpStatusCode.Conflict, (await ann.SendAsync(delete)).StatusCode);
+        Assert.Single((await TimelineAsync(ann, lead)), static e => e.GetProperty("kind").GetString() == "module");
+    }
+
+    [Fact]
+    [Trait("requirement", "K1")]
     public async Task An_entry_with_a_bad_field_or_a_link_that_is_not_a_page_is_refused()
     {
         await using var host = new CrmHost();
