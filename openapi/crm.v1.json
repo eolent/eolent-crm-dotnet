@@ -13320,7 +13320,68 @@
         ],
         "responses": {
           "200": {
-            "description": "Activity (Q5): activities done in the range per owner and kind, and the open tasks overdue now per owner. Takes from, to, ownerId."
+            "description": "Activity (Q5): activities done in the range per owner and kind, and the open tasks overdue now per owner. Takes from, to, ownerId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "done": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ownerId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "done": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "ownerId",
+                          "kind",
+                          "done"
+                        ]
+                      }
+                    },
+                    "overdueTasks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ownerId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "ownerId",
+                          "count"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "done",
+                    "overdueTasks"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -13410,7 +13471,49 @@
         ],
         "responses": {
           "200": {
-            "description": "Conversion by source (Q3): per lead source, the leads created in the range (erased and merged leads are not counted), how many became qualified, how many were converted and how many of those have a won opportunity. Takes from, to, ownerId, source."
+            "description": "Conversion by source (Q3): per lead source, the leads created in the range (erased and merged leads are not counted), how many became qualified, how many were converted and how many of those have a won opportunity. Takes from, to, ownerId, source.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string"
+                          },
+                          "leads": {
+                            "type": "integer"
+                          },
+                          "qualified": {
+                            "type": "integer"
+                          },
+                          "converted": {
+                            "type": "integer"
+                          },
+                          "convertedWithWon": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "leads",
+                          "qualified",
+                          "converted",
+                          "convertedWithWon"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -13492,7 +13595,67 @@
         ],
         "responses": {
           "200": {
-            "description": "Lifecycle funnel (Q7): the profiles that entered each lifecycle stage in the range and the median days between consecutive stages. Takes from, to, ownerId."
+            "description": "Lifecycle funnel (Q7): the profiles that entered each lifecycle stage in the range and the median days between consecutive stages. Takes from, to, ownerId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "stage": {
+                            "type": "string"
+                          },
+                          "entered": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "stage",
+                          "entered"
+                        ]
+                      }
+                    },
+                    "transitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          },
+                          "medianDays": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to",
+                          "count",
+                          "medianDays"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "stages",
+                    "transitions"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -13591,7 +13754,85 @@
         ],
         "responses": {
           "200": {
-            "description": "Pipeline (Q2): the open opportunities per stage as of the end of the range (created by then, not closed before it, not erased). Per stage: count (all open deals), unvalued (those without a value) and, per currency, the number, value and probability-weighted value of the valued ones. Takes from, to, ownerId, pipelineId, source."
+            "description": "Pipeline (Q2): the open opportunities per stage as of the end of the range (created by then, not closed before it, not erased). Per stage: count (all open deals), unvalued (those without a value) and, per currency, the number, value and probability-weighted value of the valued ones. Takes from, to, ownerId, pipelineId, source.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "stageId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "pipelineId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          },
+                          "unvalued": {
+                            "type": "integer"
+                          },
+                          "totals": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "count": {
+                                  "type": "integer"
+                                },
+                                "value": {
+                                  "type": "number"
+                                },
+                                "weighted": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "currency",
+                                "count",
+                                "value",
+                                "weighted"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "stageId",
+                          "pipelineId",
+                          "name",
+                          "kind",
+                          "count",
+                          "unvalued",
+                          "totals"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -13690,7 +13931,87 @@
         ],
         "responses": {
           "200": {
-            "description": "Sales (Q4): the opportunities closed in the range (not erased) by stage kind: win rate (won over won plus lost), open deals as of the range end, and per currency the won count, average won value (null when no won deal has a value), cycle days (average, median) and velocity. Deals without a currency form one group with a null currency. Takes from, to, ownerId, pipelineId, source."
+            "description": "Sales (Q4): the opportunities closed in the range (not erased) by stage kind: win rate (won over won plus lost), open deals as of the range end, and per currency the won count, average won value (null when no won deal has a value), cycle days (average, median) and velocity. Deals without a currency form one group with a null currency. Takes from, to, ownerId, pipelineId, source.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "won": {
+                      "type": "integer"
+                    },
+                    "lost": {
+                      "type": "integer"
+                    },
+                    "winRate": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "open": {
+                      "type": "integer"
+                    },
+                    "currencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "currency": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "won": {
+                            "type": "integer"
+                          },
+                          "averageWonValue": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "averageCycleDays": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "medianCycleDays": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "velocity": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "currency",
+                          "won",
+                          "averageWonValue",
+                          "averageCycleDays",
+                          "medianCycleDays",
+                          "velocity"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "won",
+                    "lost",
+                    "winRate",
+                    "open",
+                    "currencies"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
@@ -13769,7 +14090,76 @@
         ],
         "responses": {
           "200": {
-            "description": "Stale deals (Q6), as of now: open opportunities (not erased) with no next step or with no activity for Crm.Stale.Days days (default 14), oldest created first, at most 500 (truncated says when there were more). Takes ownerId, pipelineId, source; there is no range."
+            "description": "Stale deals (Q6), as of now: open opportunities (not erased) with no next step or with no activity for Crm.Stale.Days days (default 14), oldest created first, at most 500 (truncated says when there were more). Takes ownerId, pipelineId, source; there is no range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "ownerId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "pipelineId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "stageId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "noNextStep": {
+                            "type": "boolean"
+                          },
+                          "noRecentActivity": {
+                            "type": "boolean"
+                          },
+                          "lastActivityAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "ownerId",
+                          "pipelineId",
+                          "stageId",
+                          "noNextStep",
+                          "noRecentActivity",
+                          "lastActivityAt"
+                        ]
+                      }
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "truncated"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
