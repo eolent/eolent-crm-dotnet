@@ -417,4 +417,18 @@ public sealed class ContractsTests
         Assert.True(tables.Count > 20);
         Assert.All(tables, static t => Assert.StartsWith("crm_", t, StringComparison.Ordinal));
     }
+
+    [Fact]
+    [Trait("requirement", "K1")]
+    public void The_contracts_package_depends_on_nothing_but_the_framework()
+    {
+        // A module that uses the CRM through its package must not need the module's layers, the kernel or a database library to compile against it.
+        var assembly = typeof(Eolent.Crm.Contracts.ICrm).Assembly;
+        var outside = assembly.GetReferencedAssemblies()
+            .Select(static a => a.Name ?? string.Empty)
+            .Where(static n => !n.StartsWith("System.", StringComparison.Ordinal) && n is not ("System" or "netstandard" or "mscorlib"))
+            .ToList();
+        Assert.Empty(outside);
+        Assert.Equal("Crm.Leads.Erased", Eolent.Crm.Contracts.CrmErrors.LeadErased);
+    }
 }

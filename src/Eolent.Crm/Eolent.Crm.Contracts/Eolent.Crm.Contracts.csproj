@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <RootNamespace>Eolent.Crm.Contracts</RootNamespace>
-    <Description>What other modules may use of the Crm module: lookups by id, many ids and search (ADR 0009).</Description>
+    <Description>What other modules may use of the Crm module (ICrm, ICrmModuleClient: assignment, templates, signals, activities, timeline) and its error codes. No dependency on the module or the kernel (ADR 0009).</Description>
   </PropertyGroup>
 
   <ItemGroup>

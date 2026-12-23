@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Eolent.Crm.Contracts;
 using Eolent.Crm.Domain;
 using Eolent.Identity.Contracts;
 using Eolent.Kernel.Audit;
