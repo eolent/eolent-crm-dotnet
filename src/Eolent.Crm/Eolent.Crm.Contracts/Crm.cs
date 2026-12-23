@@ -105,6 +105,7 @@ public interface ICrmModuleClient
     /// Writes an entry of this module on the timeline of <paramref name="contact"/> (a <c>lead</c> or <c>person</c>, followed to the lead it was merged into or the person it became) and returns its id. It is
     /// idempotent per this module, <see cref="CrmTimelineAppend.RecordId"/> and <see cref="CrmTimelineAppend.EventId"/>: a repeat writes nothing and returns the first entry's id. A merge moves the entry with
     /// the contact's other history and erasing the contact removes it, so <see cref="ICrm.GetTimelineAsync"/> never shows the entries of an erased contact. An erased contact is refused (<c>Crm.Contacts.Erased</c>, 422).
+    /// Like the other writes of this contract it asks for no CRM permission: a module is trusted code of the same application (ADR 0009).
     /// </summary>
     Task<Guid> AppendTimelineEntryAsync(CrmRecordRef contact, CrmTimelineAppend entry, CancellationToken cancellationToken);
 }
