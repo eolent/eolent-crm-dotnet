@@ -161,6 +161,7 @@ public static class CrmEndpoints
         endpoints.MapGet("/api/v1/crm/options/{kind}", (Func<string, HttpContext, OptionService, Task<IResult>>)ListOptionsAsync)
             .RequireAuthenticatedCaller()
             .EolentOperation(Module, "crmOptionsList", Tenancy.TenantScoped, "Option", "The values of one list (lifecycle-stage, lead-source, disqualify-reason, lost-reason, signal-kind): the active ones, or every one with includeInactive=true.")
+            .WithQueryParameter("includeInactive", "boolean", "Also the turned-off values.")
             .Produces<OptionListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/options/{kind}", (Func<string, HttpContext, OptionService, Task<IResult>>)CreateOptionAsync)
             .RequirePermission("Crm.Options.Manage")

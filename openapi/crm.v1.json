@@ -236,6 +236,14 @@
                           "updatedAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "emailMessageId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "default": null
                           }
                         },
                         "required": [
@@ -662,6 +670,14 @@
                     "updatedAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "emailMessageId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid",
+                      "default": null
                     }
                   },
                   "required": [
@@ -1003,6 +1019,14 @@
                     "updatedAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "emailMessageId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid",
+                      "default": null
                     }
                   },
                   "required": [
@@ -1397,6 +1421,14 @@
                     "updatedAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "emailMessageId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid",
+                      "default": null
                     }
                   },
                   "required": [
@@ -1719,6 +1751,14 @@
                     "updatedAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "emailMessageId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid",
+                      "default": null
                     }
                   },
                   "required": [
@@ -2084,6 +2124,14 @@
                     "updatedAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "emailMessageId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid",
+                      "default": null
                     }
                   },
                   "required": [
@@ -2203,6 +2251,17 @@
         "security": [
           {
             "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "address",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The address to read the consent records of.",
+            "required": true
           }
         ],
         "responses": {
@@ -2587,6 +2646,24 @@
         "security": [
           {
             "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "language",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this language."
+          },
+          {
+            "name": "includeInactive",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Also the turned-off templates."
           }
         ],
         "responses": {
@@ -11191,6 +11268,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "includeInactive",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Also the turned-off values."
           }
         ],
         "responses": {
@@ -11695,6 +11780,16 @@
         "security": [
           {
             "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "includeInactive",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Also the turned-off pipelines."
           }
         ],
         "responses": {
@@ -15474,6 +15569,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "label",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The tag to remove.",
+            "required": true
           }
         ],
         "responses": {

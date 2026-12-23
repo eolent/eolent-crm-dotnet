@@ -51,6 +51,8 @@ internal static class EmailEndpoints
         endpoints.MapGet("/api/v1/crm/email-templates", (Func<HttpContext, EmailService, Task<IResult>>)ListTemplatesAsync)
             .RequirePermission("Crm.Email.Send")
             .EolentOperation(Module, "crmEmailTemplatesList", Tenancy.TenantScoped, "EmailTemplate", "The e-mail templates by name and language (language filters one language, includeInactive=true adds the turned-off ones) and the fixed set of merge fields: lead.name, person.firstName, company.name, opportunity.name, owner.name.")
+            .WithQueryParameter("language", "string", "Only this language.")
+            .WithQueryParameter("includeInactive", "boolean", "Also the turned-off templates.")
             .Produces<TemplateListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/email-templates", (Func<HttpContext, EmailService, Task<IResult>>)CreateTemplateAsync)
             .RequirePermission("Crm.Email.Templates.Manage")

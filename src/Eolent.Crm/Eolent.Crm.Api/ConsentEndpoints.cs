@@ -94,6 +94,7 @@ internal static class ConsentEndpoints
         endpoints.MapGet("/api/v1/crm/consent", (Func<HttpContext, ConsentService, Task<IResult>>)ListAsync)
             .RequirePermission("Crm.Consent.Read")
             .EolentOperation(Module, "crmConsentList", Tenancy.TenantScoped, "ConsentRecord", "The consent records of one address, newest first: the query parameter address is required.")
+            .WithQueryParameter("address", "string", "The address to read the consent records of.", required: true)
             .Produces<ConsentListResponse>(StatusCodes.Status200OK);
         endpoints.MapGet("/api/v1/crm/suppressions", (Func<HttpContext, ConsentService, ListCursorCodec, Task<IResult>>)ListSuppressionsAsync)
             .RequirePermission("Crm.Consent.Read")

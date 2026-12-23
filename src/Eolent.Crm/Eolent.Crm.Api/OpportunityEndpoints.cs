@@ -97,6 +97,7 @@ internal static class OpportunityEndpoints
         endpoints.MapGet("/api/v1/crm/pipelines", (Func<HttpContext, PipelineService, Task<IResult>>)ListPipelinesAsync)
             .RequirePermission("Crm.Opportunities.Read")
             .EolentOperation(Module, "crmPipelinesList", Tenancy.TenantScoped, "Pipeline", "The pipelines with their stages: the active ones, or every one with includeInactive=true. A tenant starts with the pipeline sales.")
+            .WithQueryParameter("includeInactive", "boolean", "Also the turned-off pipelines.")
             .Produces<PipelineListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/pipelines", (Func<HttpContext, PipelineService, Task<IResult>>)CreatePipelineAsync)
             .RequirePermission("Crm.Pipelines.Manage")
