@@ -82,6 +82,7 @@ public interface ICrmModuleClient
     /// The contact that has this e-mail address, found or made (PRD K1), in the current tenant: a Parties <c>person</c>, else a <c>lead</c> of any status (an open one first), followed to the lead it was merged into
     /// or the person it became; with none, a new lead with <paramref name="displayName"/> and the address. The id is stable: keep it, and call <see cref="ResolveContactAsync"/> before you use it later.
     /// A contact that was erased and an address kept only as a keyed hash of an erased contact are refused with the error <c>Crm.Contacts.Erased</c> (422); an invalid address is a validation error.
+    /// Like <see cref="ICrm.CreateLeadAsync"/> and <see cref="ICrm.LogActivityAsync"/> it asks for no CRM permission: a module is trusted code of the same application (ADR 0009) and a user of that module, a support agent, needs no right in the CRM to have a requester.
     /// </summary>
     Task<CrmRecordRef> FindOrCreateContactByEmailAsync(string email, string? displayName, CancellationToken cancellationToken);
 
