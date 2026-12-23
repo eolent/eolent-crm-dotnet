@@ -77,6 +77,16 @@ public interface ICrmModuleClient
     /// It needs <c>Crm.Email.Send</c>.
     /// </summary>
     Task<CrmRenderedTemplate> RenderTemplateAsync(Guid templateId, CrmRecordRef recipient, IReadOnlyDictionary<string, string> fields, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The contact that has this e-mail address, found or made (PRD K1), in the current tenant: a Parties <c>person</c>, else a <c>lead</c> of any status (an open one first), followed to the lead it was merged into
+    /// or the person it became; with none, a new lead with <paramref name="displayName"/> and the address. The id is stable: keep it, and call <see cref="ResolveContactAsync"/> before you use it later.
+    /// A contact that was erased and an address kept only as a keyed hash of an erased contact are refused with the error <c>Crm.Contacts.Erased</c> (422); an invalid address is a validation error.
+    /// </summary>
+    Task<CrmRecordRef> FindOrCreateContactByEmailAsync(string email, string? displayName, CancellationToken cancellationToken);
+
+    /// <summary>The record a contact id you stored stands for now: the contact itself, the lead it was merged into or the person it became. Unknown is not found (404), erased is <c>Crm.Contacts.Erased</c> (422), a kind other than <c>lead</c> or <c>person</c> is a validation error.</summary>
+    Task<CrmRecordRef> ResolveContactAsync(CrmRecordRef contact, CancellationToken cancellationToken);
 }
 
 /// <summary>

@@ -889,6 +889,12 @@
       "status": 422,
       "description": "The lead was erased on a data-protection request and cannot be merged.",
       "arguments": []
+    },
+    {
+      "code": "Crm.Contacts.Erased",
+      "status": 422,
+      "description": "The contact (a lead or a person) was erased on a data-protection request, or the address belongs to one that was; another module asked for it by address or id.",
+      "arguments": []
     }
   ],
   "operations": [

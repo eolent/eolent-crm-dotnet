@@ -62,5 +62,7 @@
   "Crm.Profiles.Erased.Title": "The party was erased",
   "Crm.Profiles.Erased.Detail": "The profile and tags of an erased party are not written again.",
   "Crm.Leads.Erased.Title": "The lead was erased",
-  "Crm.Leads.Erased.Detail": "An erased lead cannot be merged."
+  "Crm.Leads.Erased.Detail": "An erased lead cannot be merged.",
+  "Crm.Contacts.Erased.Title": "The contact was erased",
+  "Crm.Contacts.Erased.Detail": "The contact was erased on a data-protection request and cannot be used."
 }
