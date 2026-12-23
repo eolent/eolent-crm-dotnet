@@ -110,7 +110,8 @@ public sealed class FakeCrmModuleClient(string moduleName) : ICrmModuleClient
         }
 
         var current = Follow(recipient);
-        if (_erased.Contains(current) || _movedTo.ContainsKey(recipient) && recipient.Kind == "lead" && current.Kind == "lead")
+        var mergedLead = recipient.Kind == "lead" && current.Kind == "lead" && current != recipient;
+        if (_erased.Contains(current) || mergedLead)
         {
             throw new FakeCrmException(CrmErrors.ContactErased);
         }
@@ -169,7 +170,7 @@ public sealed class FakeCrmModuleClient(string moduleName) : ICrmModuleClient
         ArgumentNullException.ThrowIfNull(entry);
         static bool Bad(string? text, int max, bool colon) => string.IsNullOrWhiteSpace(text) || text.Trim().Length > max || text.Any(char.IsControl) || colon && text.Contains(':', StringComparison.Ordinal);
         if (Bad(entry.RecordId, 128, true) || Bad(entry.EventId, 128, true) || Bad(entry.Kind, 100, false) || Bad(entry.Title, 255, false)
-            || entry.Link is { } link && (link.Length > 500 || !(link.StartsWith('/') && !(link.Length > 1 && link[1] is '/' or '\\') || Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")))
+            || (string.IsNullOrWhiteSpace(entry.Link) ? null : entry.Link.Trim()) is { } link && (link.Length > 500 || !(link.StartsWith('/') && !(link.Length > 1 && link[1] is '/' or '\\') || Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")))
         {
             throw new FakeCrmException("Eolent.Validation");
         }
@@ -182,7 +183,7 @@ public sealed class FakeCrmModuleClient(string moduleName) : ICrmModuleClient
         }
 
         var id = Guid.NewGuid();
-        _entries.Add(new Entry(id, key, current, new CrmTimelineEntry("activity", id, entry.OccurredAt ?? DateTimeOffset.UtcNow, "module", entry.Title.Trim(), moduleName, entry.Kind.Trim(), entry.Link)));
+        _entries.Add(new Entry(id, key, current, new CrmTimelineEntry("activity", id, entry.OccurredAt ?? DateTimeOffset.UtcNow, "module", entry.Title.Trim(), moduleName, entry.Kind.Trim(), string.IsNullOrWhiteSpace(entry.Link) ? null : entry.Link.Trim())));
         return Task.FromResult(id);
     }
 
