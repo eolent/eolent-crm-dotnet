@@ -8,6 +8,3 @@ artifacts/
 *.nupkg
 *.snupkg
 .DS_Store
-build/kernel-feed/
-# TEMPORARY (docs/before-release.md): lock files are committed from the release on; the kernel from source has no stable content hash.
-packages.lock.json

@@ -2,7 +2,27 @@
 
 The **CRM** add-on module of [Eolent](https://github.com/eolent/eolent): leads, the lifecycle of people and companies (on top of Parties), opportunities, activities and e-mail, fed by other modules and by the customer's own product. Open source and complete for a sales team; the commercial `crm-pro` add-on comes later. The plan is the hub's [CRM plan](https://github.com/eolent/strategy), the specification its [PRD](https://github.com/eolent/eolent/blob/main/docs/prd/crm.md) and [ERD](https://github.com/eolent/eolent/blob/main/docs/erd/crm.md).
 
-> **Status: under construction, not released.** This repository is private and builds the kernel from source until the kernel release that has the mail contract is on nuget.org. [docs/before-release.md](docs/before-release.md) says exactly what to change at the release. Built so far: leads, their status and the five option lists; the rest follows step by step (CHANGELOG).
+> **Status: alpha.** First released from this repository as `0.2.0-alpha.14`, with the kernel's version (one version for all of Eolent, hub ADR 0024). While the version is `0.x` a breaking change is allowed but is recorded in the [CHANGELOG](CHANGELOG.md).
+
+## Install
+
+In an application made with `dotnet new eolent-saas` (or `eolent new`), with the kernel and Parties at the same version:
+
+```xml
+<!-- Directory.Packages.props -->
+<PackageVersion Include="Eolent.Parties" Version="0.2.0-alpha.14" />
+<PackageVersion Include="Eolent.Crm" Version="0.2.0-alpha.14" />
+
+<!-- the host project -->
+<PackageReference Include="Eolent.Parties" />
+<PackageReference Include="Eolent.Crm" />
+```
+
+The module needs the `files` module (message bodies): add `FilesModule` before `CrmModule` and build the files tables (see the [CHANGELOG](CHANGELOG.md)).
+
+| Version of `Eolent.Crm` | Kernel (`Eolent.Kernel*`) | Parties (`Eolent.Parties*`) |
+|---|---|---|
+| `0.2.0-alpha.14` | `>=0.2.0-alpha.14 <0.3.0` | `>=0.2.0-alpha.14 <0.3.0` |
 
 ## Use it in an application
 
@@ -20,7 +40,6 @@ await crm.CreateLeadAsync(new NewLead("Ada Lovelace", "ada@example.com", Source:
 ## Develop
 
 ```bash
-build/kernel-from-source.sh <path to a checkout of eolent-dotnet>   # TEMPORARY, see docs/before-release.md
 dotnet restore && dotnet build && dotnet test --filter "Category!=Database"
 ```
 

@@ -6,7 +6,7 @@ Guidance for AI coding agents (and humans) working in this repository. The modul
 
 The C# implementation of the **CRM** add-on module of Eolent (hub [ADR 0013](https://github.com/eolent/eolent/blob/main/docs/adr/0013-add-on-modules.md)). The specification lives in the hub, [eolent/eolent](https://github.com/eolent/eolent): the PRD `docs/prd/crm.md`, the ERD `docs/erd/crm.md`, the API conventions and the ADRs. When this code and the specification disagree, the specification wins, and the fix is a pull request in one of the two repositories, not a silent difference.
 
-The kernel is **not** here: this repository uses the `Eolent.Kernel*`, `Eolent.Identity*` and `Eolent.Mail` packages of [eolent-dotnet](https://github.com/eolent/eolent-dotnet). **Until the kernel release that has the mail module is on nuget.org they are packed from source** (`build/kernel-from-source.sh`, [docs/before-release.md](docs/before-release.md) lists what to switch at the release).
+The kernel is **not** here: this repository uses the `Eolent.Kernel*`, `Eolent.Identity*` and `Eolent.Mail` packages of [eolent-dotnet](https://github.com/eolent/eolent-dotnet).
 
 ## Layout
 
@@ -16,13 +16,13 @@ global.json                 SDK version
 Directory.Build.props       shared settings, package metadata, the one version of this repository's packages
 Directory.Build.targets     the layer rules: the Eolent.Architecture package in every src project
 Directory.Packages.props    central package management: every dependency version, only here; EolentKernelVersion is the kernel version this builds on
-nuget.config                nuget.org and, TEMPORARILY, the local feed build/kernel-feed
+nuget.config                nuget.org only
 allowed-licenses.json, license-*.json   the licence scan of ADR 0005 (the same lists as the kernel's)
 src/Eolent.Crm/       the module: five layer projects and the package Eolent.Crm (see its AGENTS.md)
 tests/Eolent.Crm.Tests  the module's tests, the architecture rules (ArchitectureTests) and the data contract on real databases (DatabaseTests)
 tests/Shared/CrmContract  the data contract: what the database enforces for the module
 openapi/crm.v1.json   the OpenAPI description of a host with Crm (golden file, OpenApiTests); the React implementation generates its types from it
-build/                      the package checks and the release gate, as in the kernel; kernel-from-source.sh is the temporary kernel feed
+build/                      the package checks and the release gate, as in the kernel
 ```
 
 ## Versions
