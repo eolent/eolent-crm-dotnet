@@ -2,6 +2,12 @@
 
 Every released version of the `Eolent.Crm*` packages, newest first. While the version is `0.x` a breaking change is allowed but must be recorded here (hub ADR 0004).
 
+## 0.2.0-alpha.15
+
+**Upgrade from `0.2.0-alpha.14`:** this version needs the kernel `0.2.0-alpha.15` or later in the `0.2` minor (Parties `0.2.0-alpha.14` or later is unchanged). Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Crm` to `0.2.0-alpha.15` in `Directory.Packages.props`, then restore. There is no schema change and no change to the HTTP description. **As before, the host must install `FilesModule` (with the files folder or bucket configured) before `CrmModule`**, and build the files tables; without it the module catalog refuses `crm` because the dependency `files` is missing.
+
+- Released with every kernel release at the kernel's version (hub ADR 0024); the module itself did not change, it is built on the kernel `0.2.0-alpha.15`.
+
 ## 0.2.0-alpha.14
 
 First release from this repository: everything below was built before it and is released now, as one version with the kernel and Parties (hub ADR 0024). Built on the kernel and Parties `0.2.0-alpha.14` from nuget.org (`EolentKernelVersion`, `EolentPartiesVersion`); **needs both at `0.2.0-alpha.14` or later**, and the `parties` dependency of `module.json` is `>=0.2.0-alpha.14 <0.3.0` (the module uses `IPartyWriter`). The build no longer packs the kernel and Parties from source, and the lock files are committed.
