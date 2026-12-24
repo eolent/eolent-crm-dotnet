@@ -15269,16 +15269,6 @@
               }
             }
           },
-          "422": {
-            "description": "The Idempotency-Key was used with a different request.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "503": {
             "description": "A request with the same Idempotency-Key is still being processed, or the service is unavailable; retry after the number of seconds in the Retry-After header.",
             "content": {
@@ -15301,6 +15291,16 @@
           },
           "403": {
             "description": "The caller lacks the permission, the feature is off, or the tenant is suspended or does not match.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Record a fact about a lead, a person, a company or an e-mail address: a kind from the tenant's list, an externalId (unique per kind: a repeat answers 200 with the signal recorded first and writes nothing), when it happened and a small data object (up to 4 KiB; keep personal data out of it). An address is attached to the open lead or the person that has it, or creates a lead with source product when Crm.Signals.CreateLeadForUnknown is on (default) and is refused with 422 Crm.Signals.UnknownSubject when it is off. A signal about a converted lead is recorded for the person it became. Needs Crm.Signals.Record; an agent or a service principal may hold it. Also answered when the Idempotency-Key was used with a different request.",
             "content": {
               "application/problem+json": {
                 "schema": {

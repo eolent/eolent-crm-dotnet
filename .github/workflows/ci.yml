@@ -8,11 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # TEMPORARY (docs/before-release.md): the commit of eolent/eolent-dotnet that the kernel is packed from.
-  PARTIES_REF: c086d21efca550079405fee9977f0f50c50f1760  # TEMPORARY: a main commit with IPartyWriter (Parties K5, K6)
-  KERNEL_REF: 5390692dfe68403dd3b1430286dbf896be677f8f  # TEMPORARY: a main commit with the mail contract (ADR 0032), inbound mail (ADR 0035) and Eolent.Files.Contracts
-
 concurrency:
   # A new push to a pull request cancels the run of the commit it replaces; runs on main are never cancelled.
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -27,12 +22,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      # TEMPORARY (docs/before-release.md): the kernel from source.
-      - uses: ./.github/actions/kernel-from-source
-        with:
-          ref: ${{ env.KERNEL_REF }}
-          parties-ref: ${{ env.PARTIES_REF }}
-      - run: dotnet restore
+      - run: dotnet restore --locked-mode
       - run: dotnet build --no-restore -c Release
       # The module's tests and the architecture rules. Tests marked [Trait("Category", "Database")] need a real database and run in the data jobs below.
       - run: dotnet test --no-build -c Release --filter "Category!=Database"
@@ -58,12 +48,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      # TEMPORARY (docs/before-release.md): the kernel from source.
-      - uses: ./.github/actions/kernel-from-source
-        with:
-          ref: ${{ env.KERNEL_REF }}
-          parties-ref: ${{ env.PARTIES_REF }}
-      - run: dotnet restore
+      - run: dotnet restore --locked-mode
       - name: Whitespace and usings
         run: dotnet format whitespace Eolent.Crm.sln --no-restore --verify-no-changes
       - name: Code style and naming
@@ -81,12 +66,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      # TEMPORARY (docs/before-release.md): the kernel from source.
-      - uses: ./.github/actions/kernel-from-source
-        with:
-          ref: ${{ env.KERNEL_REF }}
-          parties-ref: ${{ env.PARTIES_REF }}
-      - run: dotnet restore
+      - run: dotnet restore --locked-mode
       - run: dotnet build --no-restore -c Release
       - name: The data contract on a real ${{ matrix.database }} (Docker, Testcontainers)
         run: dotnet test --no-build -c Release --filter "Database=${{ matrix.database }}"
@@ -99,13 +79,8 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      # TEMPORARY (docs/before-release.md): the kernel from source.
-      - uses: ./.github/actions/kernel-from-source
-        with:
-          ref: ${{ env.KERNEL_REF }}
-          parties-ref: ${{ env.PARTIES_REF }}
       - run: dotnet tool restore
-      - run: dotnet restore
+      - run: dotnet restore --locked-mode
       - name: Check dependency licences against ADR 0005
         run: >
           dotnet nuget-license

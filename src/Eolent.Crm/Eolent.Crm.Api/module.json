@@ -1,7 +1,7 @@
 {
   "manifestVersion": "0.2",
   "name": "crm",
-  "version": "0.2.0-alpha.13",
+  "version": "0.2.0-alpha.14",
   "displayName": "CRM",
   "description": "Leads, the lifecycle of people and companies, opportunities, activities and e-mail on top of Parties: a CRM that other modules and the customer's own product can feed (PRD docs/prd/crm.md in the hub).",
   "dependencies": [
@@ -11,7 +11,7 @@
     },
     {
       "name": "parties",
-      "versionRange": ">=0.2.0-alpha.1 <0.3.0"
+      "versionRange": ">=0.2.0-alpha.14 <0.3.0"
     },
     {
       "name": "settings",
