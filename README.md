@@ -10,7 +10,7 @@ In an application made with `dotnet new eolent-saas` (or `eolent new`), with the
 
 ```xml
 <!-- Directory.Packages.props -->
-<PackageVersion Include="Eolent.Parties" Version="0.2.0-alpha.14" />
+<PackageVersion Include="Eolent.Parties" Version="0.2.0-alpha.15" />
 <PackageVersion Include="Eolent.Crm" Version="0.2.0-alpha.15" />
 
 <!-- the host project -->
