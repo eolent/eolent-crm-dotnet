@@ -10,7 +10,7 @@ In an application made with `dotnet new eolent-saas` (or `eolent new`), with the
 
 ```xml
 <!-- Directory.Packages.props -->
-<PackageVersion Include="Eolent.Parties" Version="0.2.0-alpha.14" />
+<PackageVersion Include="Eolent.Parties" Version="0.2.0-alpha.15" />
 <PackageVersion Include="Eolent.Crm" Version="0.2.0-alpha.15" />
 
 <!-- the host project -->
@@ -22,7 +22,7 @@ The module needs the `files` module (message bodies): add `FilesModule` before `
 
 | Version of `Eolent.Crm` | Kernel (`Eolent.Kernel*`) | Parties (`Eolent.Parties*`) |
 |---|---|---|
-| `0.2.0-alpha.15` | `>=0.2.0-alpha.15 <0.3.0` | `>=0.2.0-alpha.14 <0.3.0` |
+| `0.2.0-alpha.15` | `>=0.2.0-alpha.15 <0.3.0` | `>=0.2.0-alpha.15 <0.3.0` |
 | `0.2.0-alpha.14` | `>=0.2.0-alpha.14 <0.3.0` | `>=0.2.0-alpha.14 <0.3.0` |
 
 ## Use it in an application

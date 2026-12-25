@@ -10,7 +10,7 @@
     <EolentKernelVersion Condition="'$(EolentKernelVersion)' == ''">0.2.0-alpha.15</EolentKernelVersion>
     <!-- The Parties release the CRM is built against (eolent-parties-dotnet): the source projects use its Contracts and IPartyWriter, the tests the whole module.
          The dependency in module.json (versionRange of "parties") must accept it. -->
-    <EolentPartiesVersion Condition="'$(EolentPartiesVersion)' == ''">0.2.0-alpha.14</EolentPartiesVersion>
+    <EolentPartiesVersion Condition="'$(EolentPartiesVersion)' == ''">0.2.0-alpha.15</EolentPartiesVersion>
   </PropertyGroup>
 
   <ItemGroup>
