@@ -2,9 +2,13 @@
 
 Every released version of the `Eolent.Crm*` packages, newest first. While the version is `0.x` a breaking change is allowed but must be recorded here (hub ADR 0004).
 
-## Unreleased
+## 0.2.0-alpha.17
 
-- Built and tested against Parties `0.2.0-alpha.15`, and the dependency range of `parties` in `module.json` is now `>=0.2.0-alpha.15 <0.3.0` (it was `>=0.2.0-alpha.14 <0.3.0`). Shipped with the next release; `0.2.0-alpha.15` as published still accepts Parties `0.2.0-alpha.14`.
+**Upgrade from `0.2.0-alpha.15`:** this version needs the kernel and Parties `0.2.0-alpha.17` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`), `Eolent.Parties` and `Eolent.Crm` to `0.2.0-alpha.17` in `Directory.Packages.props`, then restore. There is no schema change and no change to the HTTP description.
+
+- Released with every kernel release at the kernel's version (hub ADR 0024); the module itself did not change, it is built on the kernel `0.2.0-alpha.17` and Parties `0.2.0-alpha.17`.
+- The dependency range of `parties` in `module.json` is now `>=0.2.0-alpha.17 <0.3.0` (it was `>=0.2.0-alpha.15 <0.3.0`).
+- The kernel's people lookup moved from `GET /api/v1/people` to `GET /api/v1/user-lookup` in kernel `0.2.0-alpha.17`, because the old path clashed with the `/api/v1/people` of Parties; Parties keeps its path. Raising the kernel and Parties together removes the clash.
 
 ## 0.2.0-alpha.15
 
