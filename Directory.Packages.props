@@ -7,7 +7,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
     <!-- The kernel release this builds on (eolent-dotnet): one version for all of Eolent, equal to <Version> at a release (hub ADR 0024). -->
-    <EolentKernelVersion Condition="'$(EolentKernelVersion)' == ''">0.2.0-alpha.15</EolentKernelVersion>
+    <EolentKernelVersion Condition="'$(EolentKernelVersion)' == ''">0.2.0-alpha.16</EolentKernelVersion>
     <!-- The Parties release the CRM is built against (eolent-parties-dotnet): the source projects use its Contracts and IPartyWriter, the tests the whole module.
          The dependency in module.json (versionRange of "parties") must accept it. -->
     <EolentPartiesVersion Condition="'$(EolentPartiesVersion)' == ''">0.2.0-alpha.15</EolentPartiesVersion>

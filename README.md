@@ -2,7 +2,7 @@
 
 The **CRM** add-on module of [Eolent](https://github.com/eolent/eolent): leads, the lifecycle of people and companies (on top of Parties), opportunities, activities and e-mail, fed by other modules and by the customer's own product. Open source and complete for a sales team; the commercial `crm-pro` add-on comes later. The plan is the hub's [CRM plan](https://github.com/eolent/strategy), the specification its [PRD](https://github.com/eolent/eolent/blob/main/docs/prd/crm.md) and [ERD](https://github.com/eolent/eolent/blob/main/docs/erd/crm.md).
 
-> **Status: alpha.** First released from this repository as `0.2.0-alpha.14` (current: `0.2.0-alpha.15`), with the kernel's version (one version for all of Eolent, hub ADR 0024). While the version is `0.x` a breaking change is allowed but is recorded in the [CHANGELOG](CHANGELOG.md).
+> **Status: alpha.** First released from this repository as `0.2.0-alpha.14` (current: `0.2.0-alpha.16`), with the kernel's version (one version for all of Eolent, hub ADR 0024). While the version is `0.x` a breaking change is allowed but is recorded in the [CHANGELOG](CHANGELOG.md).
 
 ## Install
 
@@ -11,7 +11,7 @@ In an application made with `dotnet new eolent-saas` (or `eolent new`), with the
 ```xml
 <!-- Directory.Packages.props -->
 <PackageVersion Include="Eolent.Parties" Version="0.2.0-alpha.15" />
-<PackageVersion Include="Eolent.Crm" Version="0.2.0-alpha.15" />
+<PackageVersion Include="Eolent.Crm" Version="0.2.0-alpha.16" />
 
 <!-- the host project -->
 <PackageReference Include="Eolent.Parties" />
@@ -22,6 +22,7 @@ The module needs the `files` module (message bodies): add `FilesModule` before `
 
 | Version of `Eolent.Crm` | Kernel (`Eolent.Kernel*`) | Parties (`Eolent.Parties*`) |
 |---|---|---|
+| `0.2.0-alpha.16` | `>=0.2.0-alpha.16 <0.3.0` | `>=0.2.0-alpha.15 <0.3.0` |
 | `0.2.0-alpha.15` | `>=0.2.0-alpha.15 <0.3.0` | `>=0.2.0-alpha.14 <0.3.0` |
 | `0.2.0-alpha.14` | `>=0.2.0-alpha.14 <0.3.0` | `>=0.2.0-alpha.14 <0.3.0` |
 
