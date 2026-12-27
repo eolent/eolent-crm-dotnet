@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -51,7 +52,7 @@ public sealed record ImportBody(IReadOnlyList<ImportRow>? Rows, bool Confirm = f
 public sealed record ImportResponse(IReadOnlyList<ImportRowResult> Rows, int Create, int Duplicate, int Invalid);
 
 /// <summary>The envelope of a list of leads (spec/api-conventions.md section 5).</summary>
-public sealed record LeadListResponse(IReadOnlyList<LeadResponse> Items, string? NextCursor, int? TotalCount = null);
+public sealed record LeadListResponse(IReadOnlyList<LeadResponse> Items, string? NextCursor, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TotalCount = null);
 
 /// <summary>Body of <c>crmLeadsSetStatus</c>.</summary>
 public sealed record SetStatusBody(string? Status, string? Reason);

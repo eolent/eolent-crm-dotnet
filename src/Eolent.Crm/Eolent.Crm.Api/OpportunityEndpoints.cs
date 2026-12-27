@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -61,7 +62,7 @@ public sealed record OpportunityResponse(
     bool? Flagged = null);
 
 /// <summary>The envelope of a list of opportunities.</summary>
-public sealed record OpportunityListResponse(IReadOnlyList<OpportunityResponse> Items, string? NextCursor, int? TotalCount = null);
+public sealed record OpportunityListResponse(IReadOnlyList<OpportunityResponse> Items, string? NextCursor, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TotalCount = null);
 
 /// <summary>Body of <c>crmOpportunitiesSetStage</c>.</summary>
 public sealed record SetStageBody(Guid? StageId, string? LostReason);

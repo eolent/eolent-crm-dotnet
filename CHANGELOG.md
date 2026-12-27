@@ -2,6 +2,10 @@
 
 Every released version of the `Eolent.Crm*` packages, newest first. While the version is `0.x` a breaking change is allowed but must be recorded here (hub ADR 0004).
 
+## Unreleased
+
+- **Fixed:** the lists of leads, opportunities and activities answered `"totalCount": null` when `includeTotal` was not asked for; the API conventions say the property is absent then (found by the R5 agent dry run through the conformance suite's `totalCount is present only when includeTotal is true`). `includeTotal=true` is unchanged. The HTTP description does not change.
+
 ## 0.2.0-alpha.17
 
 **Upgrade from `0.2.0-alpha.15`:** this version needs the kernel and Parties `0.2.0-alpha.17` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`), `Eolent.Parties` and `Eolent.Crm` to `0.2.0-alpha.17` in `Directory.Packages.props`, then restore. There is no schema change and no change to the HTTP description.

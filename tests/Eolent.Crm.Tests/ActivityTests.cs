@@ -63,6 +63,22 @@ public sealed class ActivityTests
 
     [Fact]
     [Trait("requirement", "A3")]
+    public async Task A_list_has_no_totalCount_unless_it_is_asked_for()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        await LeadAsync(ann, "total@example.test");
+        foreach (var path in new[] { "/api/v1/crm/leads", "/api/v1/crm/opportunities", "/api/v1/crm/activities" })
+        {
+            var plain = await CrmHost.ReadAsync(await ann.GetAsync(path));
+            Assert.False(plain.TryGetProperty("totalCount", out _), path + " must omit totalCount by default (API conventions)");
+            var counted = await CrmHost.ReadAsync(await ann.GetAsync(path + "?includeTotal=true"));
+            Assert.True(counted.TryGetProperty("totalCount", out var n) && n.ValueKind == JsonValueKind.Number, path + " must return totalCount with includeTotal=true");
+        }
+    }
+
+    [Fact]
+    [Trait("requirement", "A3")]
     public async Task A_task_is_done_and_opened_again_and_a_due_task_is_reminded_once()
     {
         await using var host = new CrmHost();
