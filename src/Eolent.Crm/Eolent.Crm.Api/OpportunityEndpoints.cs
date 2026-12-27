@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Eolent.Crm.Application;
 using Eolent.Crm.Domain;
@@ -61,7 +62,7 @@ public sealed record OpportunityResponse(
     bool? Flagged = null);
 
 /// <summary>The envelope of a list of opportunities.</summary>
-public sealed record OpportunityListResponse(IReadOnlyList<OpportunityResponse> Items, string? NextCursor, int? TotalCount = null);
+public sealed record OpportunityListResponse(IReadOnlyList<OpportunityResponse> Items, string? NextCursor, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TotalCount = null);
 
 /// <summary>Body of <c>crmOpportunitiesSetStage</c>.</summary>
 public sealed record SetStageBody(Guid? StageId, string? LostReason);

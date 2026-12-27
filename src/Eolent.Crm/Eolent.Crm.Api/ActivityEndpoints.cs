@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Eolent.Crm.Application;
 using Eolent.Crm.Domain;
@@ -44,7 +45,7 @@ public sealed record ActivityResponse(
     Guid? EmailMessageId = null);
 
 /// <summary>The envelope of a list of activities.</summary>
-public sealed record ActivityListResponse(IReadOnlyList<ActivityResponse> Items, string? NextCursor, int? TotalCount = null);
+public sealed record ActivityListResponse(IReadOnlyList<ActivityResponse> Items, string? NextCursor, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TotalCount = null);
 
 /// <summary>Body of <c>crmActivitiesUpdate</c>: every property is optional; links change through <c>crmActivitiesSetLinks</c> and attendees are set when the meeting is created.</summary>
 public sealed record UpdateActivityBody(string? Subject, string? Body, Guid? OwnerId, string? Location, DateTimeOffset? OccurredAt, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, DateTimeOffset? DueAt);
