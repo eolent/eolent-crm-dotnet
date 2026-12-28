@@ -30,7 +30,7 @@
     <PackageVersion Include="Eolent.Jobs" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Mail" Version="$(EolentKernelVersion)" />
     <!-- IMAP client of the mailbox sync (E4), the one the kernel's mail module already uses (MIT; brings MimeKit and BouncyCastle.Cryptography, MIT): hub ADR 0005, row of 2026-12-11. -->
-    <PackageVersion Include="MailKit" Version="5.1.0" />
+    <PackageVersion Include="MailKit" Version="5.2.1" />
     <PackageVersion Include="Eolent.Settings" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Audit" Version="$(EolentKernelVersion)" />
     <PackageVersion Include="Eolent.Tenants" Version="$(EolentKernelVersion)" />
@@ -39,11 +39,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 
   <!-- Transitive pin (CentralPackageTransitivePinningEnabled): see the same block in the kernel; fixed in 10.0.16. -->
