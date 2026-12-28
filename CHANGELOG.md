@@ -6,7 +6,7 @@ Every released version of the `Eolent.Crm*` packages, newest first. While the ve
 
 ## 0.2.0-alpha.18
 
-**Upgrade from `0.2.0-alpha.17`:** this version needs the kernel and Parties `0.2.0-alpha.18` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Crm` to `0.2.0-alpha.18` in `Directory.Packages.props`, then restore.
+**Upgrade from `0.2.0-alpha.17`:** this version needs the kernel and Parties `0.2.0-alpha.18` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) `Eolent.Parties` and `Eolent.Crm` to `0.2.0-alpha.18` in `Directory.Packages.props`, then restore.
 
 - Released with every kernel release at the kernel's version (hub ADR 0024): built on the kernel `0.2.0-alpha.18` and Parties `0.2.0-alpha.18`. The dependency range of `parties` in `module.json` is now `>=0.2.0-alpha.18 <0.3.0` (it was `>=0.2.0-alpha.17 <0.3.0`).
 - The messages of the module in German, Spanish, French, Italian, Brazilian Portuguese, Polish, Dutch, Slovak, Japanese and Simplified Chinese (ten new files, machine drafts that are unreviewed); the `languages` job of CI expects all twelve languages.
