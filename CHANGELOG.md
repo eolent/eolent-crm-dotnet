@@ -4,6 +4,14 @@ Every released version of the `Eolent.Crm*` packages, newest first. While the ve
 
 ## Unreleased
 
+## 0.2.0-alpha.18
+
+**Upgrade from `0.2.0-alpha.17`:** this version needs the kernel and Parties `0.2.0-alpha.18` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Crm` to `0.2.0-alpha.18` in `Directory.Packages.props`, then restore.
+
+- Released with every kernel release at the kernel's version (hub ADR 0024): built on the kernel `0.2.0-alpha.18` and Parties `0.2.0-alpha.18`. The dependency range of `parties` in `module.json` is now `>=0.2.0-alpha.18 <0.3.0` (it was `>=0.2.0-alpha.17 <0.3.0`).
+- The messages of the module in German, Spanish, French, Italian, Brazilian Portuguese, Polish, Dutch, Slovak, Japanese and Simplified Chinese (ten new files, machine drafts that are unreviewed); the `languages` job of CI expects all twelve languages.
+- CI only, no change to the packages: a `registry` job checks the module's manifest against the hub's API path registry (step R4 of the API path registry plan).
+
 - **Fixed:** the lists of leads, opportunities and activities answered `"totalCount": null` when `includeTotal` was not asked for; the API conventions say the property is absent then (found by the R5 agent dry run through the conformance suite's `totalCount is present only when includeTotal is true`). `includeTotal=true` is unchanged. The HTTP description does not change.
 
 ## 0.2.0-alpha.17
