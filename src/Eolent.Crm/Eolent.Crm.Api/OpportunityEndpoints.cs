@@ -135,7 +135,7 @@ internal static class OpportunityEndpoints
 
         endpoints.MapGet("/api/v1/crm/opportunities", (Func<HttpContext, OpportunityService, ListCursorCodec, IActivityStore, TimeProvider, Eolent.Kernel.Authorization.ICallerAccessor, Eolent.Kernel.Authorization.IPermissionChecker, Task<IResult>>)ListAsync)
             .RequirePermission("Crm.Opportunities.Read")
-            .EolentOperation(Module, "crmOpportunitiesList", Tenancy.TenantScoped, "Opportunity", "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged, only to a caller with Crm.Activities.Read (otherwise both are null and filter[flagged] is refused). A task always has a due date, so every open step has a date; a closed opportunity shows no nextStepAt and is not flagged. Reading the next steps is one more query per page for a caller with Crm.Activities.Read.")
+            .EolentOperation(Module, "crmOpportunitiesList", Tenancy.TenantScoped, "Opportunity", "The opportunities, newest first, or oldest first with sort=createdAt; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged, only to a caller with Crm.Activities.Read (otherwise both are null and filter[flagged] is refused). A task always has a due date, so every open step has a date; a closed opportunity shows no nextStepAt and is not flagged. Reading the next steps is one more query per page for a caller with Crm.Activities.Read.")
             .EolentList(Spec)
             .Produces<OpportunityListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/opportunities", (Func<HttpContext, OpportunityService, Task<IResult>>)CreateAsync)
@@ -351,7 +351,7 @@ internal static class OpportunityEndpoints
     private static async Task<IResult> ListAsync(HttpContext context, OpportunityService service, ListCursorCodec codec, IActivityStore activities, TimeProvider time, Eolent.Kernel.Authorization.ICallerAccessor callers, Eolent.Kernel.Authorization.IPermissionChecker permissions)
     {
         var request = ListQueryParser.Parse(context.Request, Spec);
-        if (request.Sort.Count > 1 || request.Sort[0].Property != "createdAt" || !request.Sort[0].Descending)
+        if (request.Sort.Count > 1 || request.Sort[0].Property != "createdAt")
         {
             throw new EolentValidationException([ValidationItem.InvalidParameter("sort")]);
         }
@@ -389,7 +389,7 @@ internal static class OpportunityEndpoints
         }
 
         int? total = request.IncludeTotal ? await service.CountAsync(filter, context.RequestAborted).ConfigureAwait(false) : null;
-        var page = await service.ListAsync(filter, request.Limit, after, context.RequestAborted).ConfigureAwait(false);
+        var page = await service.ListAsync(filter, request.Limit, after, context.RequestAborted, request.Sort[0].Descending).ConfigureAwait(false);
         string? next = page.HasMore ? codec.Encode(Cursor, request, [MergePatch.Stamp(page.Items[^1].CreatedAt), page.Items[^1].Id.ToString()]) : null;
         if (!mayReadActivities)
         {

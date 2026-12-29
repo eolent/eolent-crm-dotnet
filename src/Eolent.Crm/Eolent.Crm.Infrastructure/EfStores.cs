@@ -32,16 +32,19 @@ public sealed class EfLeadStore(EolentDbContext context) : ILeadStore
     }
 
     /// <inheritdoc />
-    public async Task<LeadPage> ListAsync(LeadFilter filter, int limit, LeadPosition? after, CancellationToken cancellationToken)
+    public async Task<LeadPage> ListAsync(LeadFilter filter, int limit, LeadPosition? after, CancellationToken cancellationToken, bool descending = true)
     {
         var items = Filter(filter).AsNoTracking();
         if (after is not null)
         {
             var (at, id) = (after.CreatedAt, after.Id);
-            items = items.Where(l => l.CreatedAt < at || (l.CreatedAt == at && l.Id.CompareTo(id) < 0));
+            items = descending
+                ? items.Where(l => l.CreatedAt < at || (l.CreatedAt == at && l.Id.CompareTo(id) < 0))
+                : items.Where(l => l.CreatedAt > at || (l.CreatedAt == at && l.Id.CompareTo(id) > 0));
         }
 
-        var page = await items.OrderByDescending(static l => l.CreatedAt).ThenByDescending(static l => l.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var ordered = descending ? items.OrderByDescending(static l => l.CreatedAt).ThenByDescending(static l => l.Id) : items.OrderBy(static l => l.CreatedAt).ThenBy(static l => l.Id);
+        var page = await ordered.Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new LeadPage(page.Take(limit).ToList(), page.Count > limit);
     }
 
@@ -159,16 +162,19 @@ public sealed class EfOpportunityStore(EolentDbContext context) : IOpportunitySt
     public Task<Opportunity?> GetAsync(Guid id, CancellationToken cancellationToken) => context.Set<Opportunity>().SingleOrDefaultAsync(o => o.Id == id, cancellationToken);
 
     /// <inheritdoc />
-    public async Task<OpportunityPage> ListAsync(OpportunityFilter filter, int limit, OpportunityPosition? after, CancellationToken cancellationToken)
+    public async Task<OpportunityPage> ListAsync(OpportunityFilter filter, int limit, OpportunityPosition? after, CancellationToken cancellationToken, bool descending = true)
     {
         var items = Filter(filter).AsNoTracking();
         if (after is not null)
         {
             var (at, id) = (after.CreatedAt, after.Id);
-            items = items.Where(o => o.CreatedAt < at || (o.CreatedAt == at && o.Id.CompareTo(id) < 0));
+            items = descending
+                ? items.Where(o => o.CreatedAt < at || (o.CreatedAt == at && o.Id.CompareTo(id) < 0))
+                : items.Where(o => o.CreatedAt > at || (o.CreatedAt == at && o.Id.CompareTo(id) > 0));
         }
 
-        var page = await items.OrderByDescending(static o => o.CreatedAt).ThenByDescending(static o => o.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var ordered = descending ? items.OrderByDescending(static o => o.CreatedAt).ThenByDescending(static o => o.Id) : items.OrderBy(static o => o.CreatedAt).ThenBy(static o => o.Id);
+        var page = await ordered.Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new OpportunityPage(page.Take(limit).ToList(), page.Count > limit);
     }
 
@@ -275,16 +281,19 @@ public sealed class EfActivityStore(EolentDbContext context) : IActivityStore
     public Task<Activity?> GetAsync(Guid id, CancellationToken cancellationToken) => context.Set<Activity>().SingleOrDefaultAsync(a => a.Id == id, cancellationToken);
 
     /// <inheritdoc />
-    public async Task<ActivityPage> ListAsync(ActivityFilter filter, int limit, ActivityPosition? after, CancellationToken cancellationToken)
+    public async Task<ActivityPage> ListAsync(ActivityFilter filter, int limit, ActivityPosition? after, CancellationToken cancellationToken, bool descending = true)
     {
         var items = Filter(filter).AsNoTracking();
         if (after is not null)
         {
             var (at, id) = (after.At, after.Id);
-            items = items.Where(a => a.At < at || (a.At == at && a.Id.CompareTo(id) < 0));
+            items = descending
+                ? items.Where(a => a.At < at || (a.At == at && a.Id.CompareTo(id) < 0))
+                : items.Where(a => a.At > at || (a.At == at && a.Id.CompareTo(id) > 0));
         }
 
-        var page = await items.OrderByDescending(static a => a.At).ThenByDescending(static a => a.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var ordered = descending ? items.OrderByDescending(static a => a.At).ThenByDescending(static a => a.Id) : items.OrderBy(static a => a.At).ThenBy(static a => a.Id);
+        var page = await ordered.Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new ActivityPage(page.Take(limit).ToList(), page.Count > limit);
     }
 

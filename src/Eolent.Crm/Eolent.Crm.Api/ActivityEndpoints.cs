@@ -88,7 +88,7 @@ internal static class ActivityEndpoints
     {
         endpoints.MapGet("/api/v1/crm/activities", (Func<HttpContext, ActivityService, ListCursorCodec, Task<IResult>>)ListAsync)
             .RequirePermission("Crm.Activities.Read")
-            .EolentOperation(Module, "crmActivitiesList", Tenancy.TenantScoped, "Activity", "The activities by time, newest first; filter[kind], filter[owner], filter[state] (open or done, tasks only), filter[record] (a linked record: lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>); q searches the subject. My open tasks are filter[kind]=task, filter[state]=open and filter[owner]=<me> with includeTotal.")
+            .EolentOperation(Module, "crmActivitiesList", Tenancy.TenantScoped, "Activity", "The activities by time, newest first, or oldest first with sort=at; filter[kind], filter[owner], filter[state] (open or done, tasks only), filter[record] (a linked record: lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>); q searches the subject. My open tasks are filter[kind]=task, filter[state]=open and filter[owner]=<me> with includeTotal.")
             .EolentList(Spec)
             .Produces<ActivityListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/activities", (Func<HttpContext, ActivityService, Task<IResult>>)CreateAsync)
@@ -251,7 +251,7 @@ internal static class ActivityEndpoints
     private static async Task<IResult> ListAsync(HttpContext context, ActivityService service, ListCursorCodec codec)
     {
         var request = ListQueryParser.Parse(context.Request, Spec);
-        if (request.Sort.Count > 1 || request.Sort[0].Property != "at" || !request.Sort[0].Descending)
+        if (request.Sort.Count > 1 || request.Sort[0].Property != "at")
         {
             throw new EolentValidationException([ValidationItem.InvalidParameter("sort")]);
         }
@@ -272,7 +272,7 @@ internal static class ActivityEndpoints
         var filter = new ActivityFilter(kind, owner, state, One(request, "record") is { } record ? CheckRecord(record) : null, request.Search);
         var after = Position(codec, request, Cursor);
         int? total = request.IncludeTotal ? await service.CountAsync(filter, context.RequestAborted).ConfigureAwait(false) : null;
-        var page = await service.ListAsync(filter, request.Limit, after, context.RequestAborted).ConfigureAwait(false);
+        var page = await service.ListAsync(filter, request.Limit, after, context.RequestAborted, request.Sort[0].Descending).ConfigureAwait(false);
         string? next = page.HasMore ? codec.Encode(Cursor, request, [MergePatch.Stamp(page.Items[^1].At), page.Items[^1].Id.ToString()]) : null;
         return Results.Json(new ActivityListResponse([.. page.Items.Select(static a => Show(a))], next, total));
     }

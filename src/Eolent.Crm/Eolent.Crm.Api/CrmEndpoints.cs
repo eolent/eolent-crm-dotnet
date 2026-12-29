@@ -94,7 +94,7 @@ public static class CrmEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapGet("/api/v1/crm/leads", (Func<HttpContext, LeadService, ListCursorCodec, Task<IResult>>)ListLeadsAsync)
             .RequirePermission("Crm.Leads.Read")
-            .EolentOperation(Module, "crmLeadsList", Tenancy.TenantScoped, "Lead", "The leads, newest first. Without filter[status] a converted or merged lead is left out; filter[status] names one status (converted and merged included) and lists exactly the leads in it. filter[owner] is a user id, or none for the unassigned ones; filter[source]; q searches name, e-mail and company name.")
+            .EolentOperation(Module, "crmLeadsList", Tenancy.TenantScoped, "Lead", "The leads, newest first, or oldest first with sort=createdAt. Without filter[status] a converted or merged lead is left out; filter[status] names one status (converted and merged included) and lists exactly the leads in it. filter[owner] is a user id, or none for the unassigned ones; filter[source]; q searches name, e-mail and company name.")
             .EolentList(LeadSpec)
             .Produces<LeadListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/crm/leads", (Func<HttpContext, LeadService, Task<IResult>>)CreateLeadAsync)
@@ -311,7 +311,7 @@ public static class CrmEndpoints
     private static async Task<IResult> ListLeadsAsync(HttpContext context, LeadService service, ListCursorCodec codec)
     {
         var request = ListQueryParser.Parse(context.Request, LeadSpec);
-        if (request.Sort.Count > 1 || request.Sort[0].Property != "createdAt" || !request.Sort[0].Descending)
+        if (request.Sort.Count > 1 || request.Sort[0].Property != "createdAt")
         {
             throw new EolentValidationException([ValidationItem.InvalidParameter("sort")]);
         }
@@ -345,7 +345,7 @@ public static class CrmEndpoints
         }
 
         int? total = request.IncludeTotal ? await service.CountAsync(filter, context.RequestAborted).ConfigureAwait(false) : null;
-        var page = await service.ListAsync(filter, request.Limit, after, context.RequestAborted).ConfigureAwait(false);
+        var page = await service.ListAsync(filter, request.Limit, after, context.RequestAborted, request.Sort[0].Descending).ConfigureAwait(false);
         string? next = page.HasMore ? codec.Encode(LeadCursor, request, [MergePatch.Stamp(page.Items[^1].CreatedAt), page.Items[^1].Id.ToString()]) : null;
         return Results.Json(new LeadListResponse([.. page.Items.Select(Show)], next, total));
     }

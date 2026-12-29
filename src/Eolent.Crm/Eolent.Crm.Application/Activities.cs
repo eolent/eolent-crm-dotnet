@@ -103,7 +103,7 @@ public interface IActivityStore
     Task<Activity?> GetAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>A page of activities.</summary>
-    Task<ActivityPage> ListAsync(ActivityFilter filter, int limit, ActivityPosition? after, CancellationToken cancellationToken);
+    Task<ActivityPage> ListAsync(ActivityFilter filter, int limit, ActivityPosition? after, CancellationToken cancellationToken, bool descending = true);
 
     /// <summary>How many activities match.</summary>
     Task<int> CountAsync(ActivityFilter filter, CancellationToken cancellationToken);
@@ -308,7 +308,7 @@ public sealed class ActivityService(
     }
 
     /// <summary>A page of activities.</summary>
-    public Task<ActivityPage> ListAsync(ActivityFilter filter, int limit, ActivityPosition? after, CancellationToken cancellationToken) => store.ListAsync(filter, limit, after, cancellationToken);
+    public Task<ActivityPage> ListAsync(ActivityFilter filter, int limit, ActivityPosition? after, CancellationToken cancellationToken, bool descending = true) => store.ListAsync(filter, limit, after, cancellationToken, descending);
 
     /// <summary>How many activities match.</summary>
     public Task<int> CountAsync(ActivityFilter filter, CancellationToken cancellationToken) => store.CountAsync(filter, cancellationToken);
