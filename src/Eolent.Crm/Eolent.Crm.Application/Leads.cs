@@ -46,7 +46,7 @@ public interface ILeadStore
     Task<IReadOnlyDictionary<string, Guid>> FindOpenByEmailKeysAsync(IReadOnlyCollection<string> emailKeys, CancellationToken cancellationToken);
 
     /// <summary>A page of leads.</summary>
-    Task<LeadPage> ListAsync(LeadFilter filter, int limit, LeadPosition? after, CancellationToken cancellationToken);
+    Task<LeadPage> ListAsync(LeadFilter filter, int limit, LeadPosition? after, CancellationToken cancellationToken, bool descending = true);
 
     /// <summary>How many leads match.</summary>
     Task<int> CountAsync(LeadFilter filter, CancellationToken cancellationToken);
@@ -276,7 +276,7 @@ public sealed class LeadService(
     }
 
     /// <summary>A page of leads and whether more follow.</summary>
-    public Task<LeadPage> ListAsync(LeadFilter filter, int limit, LeadPosition? after, CancellationToken cancellationToken) => store.ListAsync(filter, limit, after, cancellationToken);
+    public Task<LeadPage> ListAsync(LeadFilter filter, int limit, LeadPosition? after, CancellationToken cancellationToken, bool descending = true) => store.ListAsync(filter, limit, after, cancellationToken, descending);
 
     /// <summary>How many leads match.</summary>
     public Task<int> CountAsync(LeadFilter filter, CancellationToken cancellationToken) => store.CountAsync(filter, cancellationToken);

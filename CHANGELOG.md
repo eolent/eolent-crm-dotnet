@@ -4,6 +4,8 @@ Every released version of the `Eolent.Crm*` packages, newest first. While the ve
 
 ## Unreleased
 
+- **The leads, opportunities and activities lists can be sorted oldest first:** `sort=createdAt` (leads, opportunities) and `sort=at` (activities) were refused with 400 unless descending (`-createdAt`, `-at`); both directions work now, with paging through the cursor in either direction. The default stays newest first. The web screen "My tasks" asks for `sort=at` and got a 400 (found by the R5 agent dry run).
+
 ## 0.2.0-alpha.19
 
 **Upgrade from `0.2.0-alpha.18`:** this version needs the kernel and Parties `0.2.0-alpha.19` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`), `Eolent.Parties` and `Eolent.Crm` to `0.2.0-alpha.19` in `Directory.Packages.props`, then restore.

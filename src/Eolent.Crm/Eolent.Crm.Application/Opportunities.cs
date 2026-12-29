@@ -76,7 +76,7 @@ public interface IOpportunityStore
     Task<Opportunity?> GetAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>A page of opportunities.</summary>
-    Task<OpportunityPage> ListAsync(OpportunityFilter filter, int limit, OpportunityPosition? after, CancellationToken cancellationToken);
+    Task<OpportunityPage> ListAsync(OpportunityFilter filter, int limit, OpportunityPosition? after, CancellationToken cancellationToken, bool descending = true);
 
     /// <summary>How many opportunities match.</summary>
     Task<int> CountAsync(OpportunityFilter filter, CancellationToken cancellationToken);
@@ -251,7 +251,7 @@ public sealed class OpportunityService(
     public Task<IReadOnlyList<OpportunityStageChange>> HistoryAsync(Guid id, CancellationToken cancellationToken) => store.GetHistoryAsync(id, cancellationToken);
 
     /// <summary>A page of opportunities.</summary>
-    public Task<OpportunityPage> ListAsync(OpportunityFilter filter, int limit, OpportunityPosition? after, CancellationToken cancellationToken) => store.ListAsync(filter, limit, after, cancellationToken);
+    public Task<OpportunityPage> ListAsync(OpportunityFilter filter, int limit, OpportunityPosition? after, CancellationToken cancellationToken, bool descending = true) => store.ListAsync(filter, limit, after, cancellationToken, descending);
 
     /// <summary>How many opportunities match.</summary>
     public Task<int> CountAsync(OpportunityFilter filter, CancellationToken cancellationToken) => store.CountAsync(filter, cancellationToken);

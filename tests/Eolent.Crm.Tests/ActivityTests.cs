@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -59,6 +60,54 @@ public sealed class ActivityTests
         Assert.Single(after.GetProperty("links").EnumerateArray());
         var byLead = (await CrmHost.ReadAsync(await ann.GetAsync("/api/v1/crm/activities?filter[record]=lead:" + lead))).GetProperty("items");
         Assert.Single(byLead.EnumerateArray());
+    }
+
+    /// <summary>The ids of every page of a list, followed by its cursors, for one query.</summary>
+    private static async Task<List<string>> AllIdsAsync(HttpClient client, string path)
+    {
+        var ids = new List<string>();
+        string? cursor = null;
+        do
+        {
+            var url = path + (cursor is null ? string.Empty : "&cursor=" + Uri.EscapeDataString(cursor));
+            var page = await CrmHost.ReadAsync(await client.GetAsync(url));
+            ids.AddRange(page.GetProperty("items").EnumerateArray().Select(static i => i.GetProperty("id").GetString()!));
+            cursor = page.TryGetProperty("nextCursor", out var next) && next.ValueKind == JsonValueKind.String ? next.GetString() : null;
+        }
+        while (cursor is not null);
+        return ids;
+    }
+
+    [Fact]
+    [Trait("requirement", "A3")]
+    public async Task A_list_can_be_sorted_oldest_first_and_pages_through_in_that_order()
+    {
+        await using var host = new CrmHost();
+        var ann = host.Client(CrmHost.Ann);
+        Guid first = default;
+        for (var i = 0; i < 5; i++)
+        {
+            var id = await LeadAsync(ann, $"asc{i}@example.test");
+            first = i == 0 ? id : first;
+            await PostAsync(ann, "/api/v1/crm/activities", new { kind = "task", subject = "Task " + i, dueAt = "2026-12-30T10:00:00Z", links = new[] { new { kind = "lead", recordId = id } } });
+        }
+
+        foreach (var (path, ascending) in new[]
+        {
+            ("/api/v1/crm/leads?limit=2&sort=createdAt", "createdAt"),
+            ("/api/v1/crm/activities?limit=2&sort=at", "at"),
+        })
+        {
+            var oldestFirst = await AllIdsAsync(ann, path);
+            var newestFirst = await AllIdsAsync(ann, path.Replace("sort=" + ascending, "sort=-" + ascending, StringComparison.Ordinal));
+            Assert.Equal(5, oldestFirst.Count);
+            Assert.Equal(5, oldestFirst.Distinct().Count());
+            Assert.Equal(oldestFirst, [.. newestFirst.AsEnumerable().Reverse()]);
+        }
+
+        Assert.Equal(first.ToString(), (await AllIdsAsync(ann, "/api/v1/crm/leads?limit=2&sort=createdAt"))[0]);
+        Assert.Equal(HttpStatusCode.OK, (await ann.GetAsync("/api/v1/crm/opportunities?sort=createdAt")).StatusCode);
+        Assert.Equal((HttpStatusCode)400, (await ann.GetAsync("/api/v1/crm/activities?sort=subject")).StatusCode);
     }
 
     [Fact]

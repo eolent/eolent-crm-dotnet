@@ -907,7 +907,7 @@
       "operationId": "crmActivitiesList",
       "method": "GET",
       "path": "/api/v1/crm/activities",
-      "description": "The activities by time, newest first; filter[kind], filter[owner], filter[state] (open or done, tasks only), filter[record] (a linked record: lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>); q searches the subject. My open tasks are filter[kind]=task, filter[state]=open and filter[owner]=<me> with includeTotal.",
+      "description": "The activities by time, newest first, or oldest first with sort=at; filter[kind], filter[owner], filter[state] (open or done, tasks only), filter[record] (a linked record: lead:<id>, person:<id>, company:<id>, opportunity:<id> or external:<module>:<entityType>:<entityId>); q searches the subject. My open tasks are filter[kind]=task, filter[state]=open and filter[owner]=<me> with includeTotal.",
       "permission": "Crm.Activities.Read",
       "tenancy": "tenantScoped",
       "entity": "Activity"
@@ -1051,7 +1051,7 @@
       "operationId": "crmLeadsList",
       "method": "GET",
       "path": "/api/v1/crm/leads",
-      "description": "The leads, newest first. Without filter[status] a converted or merged lead is left out; filter[status] names one status (converted and merged included) and lists exactly the leads in it. filter[owner] is a user id, or none for the unassigned ones; filter[source]; q searches name, e-mail and company name.",
+      "description": "The leads, newest first, or oldest first with sort=createdAt. Without filter[status] a converted or merged lead is left out; filter[status] names one status (converted and merged included) and lists exactly the leads in it. filter[owner] is a user id, or none for the unassigned ones; filter[source]; q searches name, e-mail and company name.",
       "permission": "Crm.Leads.Read",
       "tenancy": "tenantScoped",
       "entity": "Lead"
@@ -1240,7 +1240,7 @@
       "operationId": "crmOpportunitiesList",
       "method": "GET",
       "path": "/api/v1/crm/opportunities",
-      "description": "The opportunities, newest first; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged, only to a caller with Crm.Activities.Read (otherwise both are null and filter[flagged] is refused). A task always has a due date, so every open step has a date; a closed opportunity shows no nextStepAt and is not flagged. Reading the next steps is one more query per page for a caller with Crm.Activities.Read.",
+      "description": "The opportunities, newest first, or oldest first with sort=createdAt; filter[pipeline], filter[stage], filter[state] (open, won or lost), filter[owner], filter[company], filter[person], filter[flagged]=true (open and without a next step to come, A4); q searches the name. Each item shows nextStepAt (the earliest open task not yet due or meeting not started) and flagged, only to a caller with Crm.Activities.Read (otherwise both are null and filter[flagged] is refused). A task always has a due date, so every open step has a date; a closed opportunity shows no nextStepAt and is not flagged. Reading the next steps is one more query per page for a caller with Crm.Activities.Read.",
       "permission": "Crm.Opportunities.Read",
       "tenancy": "tenantScoped",
       "entity": "Opportunity"
