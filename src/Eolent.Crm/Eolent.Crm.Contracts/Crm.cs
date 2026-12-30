@@ -86,7 +86,7 @@ public interface ICrmModuleClient
     /// <summary>
     /// Prepares the template <paramref name="templateId"/> for <paramref name="recipient"/> (a person or a lead): the template of the recipient's language, then the tenant's default. The CRM fills its own
     /// fields about the recipient and the caller's <paramref name="fields"/>, each named <c>&lt;module&gt;.&lt;field&gt;</c> with this module's name; a field with no value refuses the call (400), never an empty gap.
-    /// It needs <c>Crm.Email.Send</c>.
+    /// A person or an agent needs <c>Crm.Email.Send</c>; with no caller (a webhook, a job, an event handler) it renders as the system.
     /// </summary>
     Task<CrmRenderedTemplate> RenderTemplateAsync(Guid templateId, CrmRecordRef recipient, IReadOnlyDictionary<string, string> fields, CancellationToken cancellationToken);
 

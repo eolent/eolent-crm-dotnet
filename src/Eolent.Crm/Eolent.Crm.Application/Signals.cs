@@ -327,8 +327,11 @@ internal sealed class CrmModuleClient(string moduleName, RoundRobin roundRobin, 
     {
         ArgumentNullException.ThrowIfNull(recipient);
         ArgumentNullException.ThrowIfNull(fields);
+
+        // A person or agent needs Crm.Email.Send. With no caller the work is the system's (a webhook, a job or an event handler, as in CallerEvents): a rule that someone with the right to
+        // write rules set up, such as a trigger that answers a ticket which arrived by mail. Rendering only fills the text; sending is a separate step with its own checks.
         var caller = callers.Current;
-        if (caller is null || !await permissions.HasAsync(caller, "Crm.Email.Send", cancellationToken).ConfigureAwait(false))
+        if (caller is not null && !await permissions.HasAsync(caller, "Crm.Email.Send", cancellationToken).ConfigureAwait(false))
         {
             throw EolentException.Forbidden();
         }
