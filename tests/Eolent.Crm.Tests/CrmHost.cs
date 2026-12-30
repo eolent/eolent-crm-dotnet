@@ -252,6 +252,10 @@ public sealed class CrmHost : IAsyncDisposable
         return await work(scope.ServiceProvider);
     }
 
+    /// <summary>Prepares a template for a recipient as the system would (no caller: a webhook, a job or an event handler).</summary>
+    public Task<Eolent.Crm.Contracts.CrmRenderedTemplate> RenderAsSystemAsync(string module, Guid templateId, string kind, Guid id, IReadOnlyDictionary<string, string> fields) => InScopeAsync(sp
+        => sp.GetRequiredService<Eolent.Crm.Contracts.ICrm>().ForModule(module).RenderTemplateAsync(templateId, new Eolent.Crm.Contracts.CrmRecordRef(kind, id), fields, CancellationToken.None));
+
     public Task<Guid> CreateCompanyAsync(string name) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreateCompanyAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewCompany(name, "legalEntity"), CancellationToken.None)).Id);
 
     public Task<Guid> CreateCompanyAsync(string name, string registrationNumber, string country) => InScopeAsync(async sp => (await sp.GetRequiredService<Eolent.Parties.Contracts.IPartyWriter>().CreateCompanyAsync(Guid.NewGuid(), new Eolent.Parties.Contracts.NewCompany(name, "legalEntity", registrationNumber, null, country), CancellationToken.None)).Id);

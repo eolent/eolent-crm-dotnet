@@ -361,8 +361,11 @@ public sealed class ContractsTests
         Assert.Equal(HttpStatusCode.NoContent, (await ann.PostAsync($"/api/v1/crm/leads/{gone}/actions/erase", CrmHost.Json(new { }))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(ann, "/test/crm/render", new { module = "helpdesk", templateId = en, kind = "lead", id = gone, fields = new Dictionary<string, string> { ["helpdesk.number"] = "T-1", ["helpdesk.state"] = "x" } })).Response.StatusCode);
 
-        // It needs Crm.Email.Send.
+        // A person needs Crm.Email.Send; the system (no caller: a webhook, a job) does not, but its fields are checked the same way.
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(host.Client(CrmHost.Dan), "/test/crm/render", new { module = "helpdesk", templateId = en, kind = "lead", id = lead, fields = new Dictionary<string, string> { ["helpdesk.number"] = "T-1", ["helpdesk.state"] = "x" } })).Response.StatusCode);
+        var system = await host.RenderAsSystemAsync("helpdesk", en, "lead", lead, new Dictionary<string, string> { ["helpdesk.number"] = "T-7", ["helpdesk.state"] = "new" });
+        Assert.Equal("Tiket T-7", system.Subject);
+        await Assert.ThrowsAsync<Eolent.Kernel.Errors.EolentValidationException>(() => host.RenderAsSystemAsync("helpdesk", en, "lead", lead, new Dictionary<string, string> { ["helpdesk.number"] = "T-7", ["helpdesk.state"] = "x", ["lead.name"] = "Mallory" }));
     }
 
     [Fact]

@@ -4,6 +4,7 @@ Every released version of the `Eolent.Crm*` packages, newest first. While the ve
 
 ## Unreleased
 
+- **A module client prepares a template when nobody is signed in (a webhook, a job, an event handler):** `ICrmModuleClient.RenderTemplateAsync` refused a call with no caller, so a Helpdesk rule that sends a saved reply failed for a ticket that arrived by mail and switched itself off. With no caller (the system, as in the kernel's event contexts) it renders; a person or an agent still needs `Crm.Email.Send`. The module's own fields rule and the recipient checks are unchanged, and rendering sends nothing.
 - **The leads, opportunities and activities lists can be sorted oldest first:** `sort=createdAt` (leads, opportunities) and `sort=at` (activities) were refused with 400 unless descending (`-createdAt`, `-at`); both directions work now, with paging through the cursor in either direction. The default stays newest first. The web screen "My tasks" asks for `sort=at` and got a 400 (found by the R5 agent dry run).
 
 ## 0.2.0-alpha.19
